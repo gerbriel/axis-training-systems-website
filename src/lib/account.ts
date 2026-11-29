@@ -112,6 +112,28 @@ export async function signInWithGoogle(next?: string): Promise<AuthOutcome> {
   return { ok: true }
 }
 
+/**
+ * The Google Identity Services path (see lib/googleIdentity.ts): Google gave
+ * the page an ID token, Supabase verifies it and opens a session here, with no
+ * redirect through supabase.co. Lands on the SAME `auth.users` insert and the
+ * same `handle_new_user` trigger as every other provider.
+ *
+ * `rawNonce` is the unhashed half of the nonce whose hash went to Google.
+ * Supabase hashes it and rejects a token that does not carry the match.
+ */
+export async function signInWithGoogleIdToken(credential: string, rawNonce: string): Promise<AuthOutcome> {
+  if (!supabaseConfigured) return { ok: false, message: 'Sign-in is unavailable in preview mode.' }
+
+  const { error } = await supabase.auth.signInWithIdToken({
+    provider: 'google',
+    token: credential,
+    nonce: rawNonce,
+  })
+
+  if (error) return { ok: false, message: authMessage(error, 'Google sign-in did not go through. Please try again.') }
+  return { ok: true }
+}
+
 // ---------------------------------------------------------------------------
 // Password
 // ---------------------------------------------------------------------------

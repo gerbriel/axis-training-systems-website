@@ -2,12 +2,13 @@ import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import {
   previewInvitation, claimInvitationToken, claimMessage,
-  signInWithGoogle, sendMagicLink, signOut,
+  sendMagicLink, signOut,
 } from '../../lib/account'
 import type { InvitationPreview, ClaimResult } from '../../lib/account'
 import { homeFor } from '../../lib/authRoute'
 import { href } from '../../utils/nav'
-import { AuthShell, Notice, GoogleButton, Divider, primaryButton, linkButton, ACCENT } from './AuthShell'
+import { AuthShell, Notice, Divider, primaryButton, linkButton, ACCENT } from './AuthShell'
+import { GoogleSignIn } from './GoogleSignIn'
 
 const ROLE_COPY: Record<InvitationPreview['role'], string> = {
   athlete: 'as an athlete',
@@ -198,14 +199,11 @@ export default function InvitePage({ token }: { token: string }) {
       {/* The address is fixed and shown, not typed. Whoever holds this link was
           invited at ONE address, and letting them type another only produces the
           "wrong account" screen above a minute later. */}
-      <GoogleButton
-        onClick={async () => {
-          setError(null)
-          const res = await signInWithGoogle(inviteHref)
-          if (!res.ok) setError(res.message)
-        }}
+      <GoogleSignIn
+        next={inviteHref}
+        loginHint={invite.email}
         disabled={busy}
-        label="Continue with Google"
+        onError={setError}
       />
 
       <Divider>or</Divider>

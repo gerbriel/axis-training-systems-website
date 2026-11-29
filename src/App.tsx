@@ -165,6 +165,8 @@ function getRoute() {
   // all return to. supabase-js exchanges the `code` in the query string for a
   // session on its own; the page's job is to wait for it and then route by who
   // the person turned out to be.
+  // The standalone policy page: Google's OAuth consent screen links here.
+  if (path === '/privacy' || path === '/privacy-policy') return { type: 'privacy' }
   if (path === '/auth/callback') return { type: 'auth-callback' }
   if (path === '/signin' || path === '/login') return { type: 'signin' }
   if (path === '/pending') return { type: 'pending' }
@@ -212,6 +214,7 @@ trackPageview(path || '/')
 // ── Page content (routing) ─────────────────────────────────────────────────
 function AppContent() {
   if (route.type === 'reset-password') return <ResetPassword />
+  if (route.type === 'privacy') return <PrivacyPolicy />
   if (route.type === 'auth-callback') return <AuthCallbackPage />
   if (route.type === 'signin') return <SignInPage />
   if (route.type === 'pending') return <PendingPage />

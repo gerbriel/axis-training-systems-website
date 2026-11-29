@@ -1,4 +1,10 @@
-type Props = { onClose: () => void }
+import { href } from '../utils/nav'
+
+/**
+ * Shown two ways: as the footer's modal (onClose given), and as the standalone
+ * /privacy page, which is the URL Google's OAuth consent screen links to.
+ */
+type Props = { onClose?: () => void }
 
 const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <div style={{ marginBottom: '2.5rem' }}>
@@ -19,18 +25,21 @@ const Li = ({ children }: { children: React.ReactNode }) => (
 )
 
 export default function PrivacyPolicy({ onClose }: Props) {
+  const isPage = !onClose
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto"
-      style={{ background: 'var(--modal-overlay)', backdropFilter: 'blur(4px)', padding: '2rem 1rem' }}
-      onClick={e => { if (e.target === e.currentTarget) onClose() }}
+      className={isPage ? 'flex items-start justify-center' : 'fixed inset-0 z-50 flex items-start justify-center overflow-y-auto'}
+      style={isPage
+        ? { background: 'var(--bg)', minHeight: '100vh', padding: '3rem 1rem' }
+        : { background: 'var(--modal-overlay)', backdropFilter: 'blur(4px)', padding: '2rem 1rem' }}
+      onClick={e => { if (onClose && e.target === e.currentTarget) onClose() }}
     >
       <div
         className="relative w-full max-w-3xl"
         style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '.25rem', padding: '3rem 2.5rem' }}
       >
         {/* Close */}
-        <button
+        {onClose && <button
           onClick={onClose}
           aria-label="Close privacy policy"
           className="absolute top-5 right-5"
@@ -39,13 +48,13 @@ export default function PrivacyPolicy({ onClose }: Props) {
           <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
           </svg>
-        </button>
+        </button>}
 
         {/* Header */}
         <p style={{ color: 'var(--text)', fontSize: '.65rem', fontWeight: 900, letterSpacing: '.35em', textTransform: 'uppercase', marginBottom: '1rem' }}>Legal</p>
         <h2 style={{ color: 'var(--text)', fontWeight: 900, fontSize: 'clamp(1.5rem,4vw,2.5rem)', textTransform: 'uppercase', letterSpacing: '-.02em', marginBottom: '.75rem' }}>Privacy Policy</h2>
         <p style={{ color: 'var(--text-2)', fontSize: '.8rem', marginBottom: '2.5rem' }}>
-          Effective Date: June 10, 2026 &nbsp;·&nbsp; Last Updated: June 10, 2026
+          Effective Date: June 10, 2026 &nbsp;·&nbsp; Last Updated: November 29, 2026
         </p>
 
         <Section title="1. Who We Are">
@@ -67,10 +76,23 @@ export default function PrivacyPolicy({ onClose }: Props) {
             <Li>Goals and expectations: coaching goals, weak points, areas for improvement</Li>
           </ul>
           <p style={{ marginTop: '.75rem' }}>We do not collect payment information directly. Billing is handled by Zen Planner under their own privacy policy.</p>
-          <p style={{ marginTop: '.75rem' }}>Third-party advertising and analytics tools we use (see Section 4 below) may set cookies or collect browsing data such as IP addresses and page-visit events when you visit this website. Axis Training Systems does not directly store this data — it is collected and processed by the respective platforms under their own privacy policies.</p>
+          <p style={{ marginTop: '.75rem' }}>Third-party advertising and analytics tools we use (see Section 5 below) may set cookies or collect browsing data such as IP addresses and page-visit events when you visit this website. Axis Training Systems does not directly store this data — it is collected and processed by the respective platforms under their own privacy policies.</p>
         </Section>
 
-        <Section title="3. How We Use Your Information">
+        <Section title="3. Accounts and Google Sign-In">
+          <p style={{ marginBottom: '.75rem' }}>Athletes, coaches and staff can create an Axis account to use the client portal, messaging and booking tools. For an account we store:</p>
+          <ul style={{ listStyle: 'none', padding: 0 }}>
+            <Li>Your name, email address and, if you add one, phone number and profile photo</Li>
+            <Li>Your account role (athlete, coach or staff) and whether your account is active</Li>
+            <Li>What you create while using the app: messages, form responses, bookings and training records</Li>
+          </ul>
+          <p style={{ marginTop: '.75rem' }}>If you choose <strong style={{ color: 'var(--text-dim)' }}>Sign in with Google</strong>, Google shares your name, email address and profile picture with us. We use them only to create your account, recognize you when you sign in, and show your name to your coach and Axis staff. We do not ask for access to your Gmail, contacts, Drive or any other Google data. We do not sell Google user data, share it with advertisers, or use it for advertising.</p>
+          <p style={{ marginTop: '.75rem' }}>Coaches can optionally connect a Google Calendar. That lets Axis read only the coach's busy and free times (never event titles, guests or details) and create, update or delete the booking events Axis itself adds. Calendar access tokens are stored encrypted, and a coach can disconnect at any time.</p>
+          <p style={{ marginTop: '.75rem' }}>Axis's use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--text)' }}>Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+          <p style={{ marginTop: '.75rem' }}>Account data is stored with our hosting provider, Supabase, and access rules limit each record to you, the coach assigned to you, and Axis staff. To delete your account and its data, email <a href="mailto:coach@axistrainingsystems.com" style={{ color: 'var(--text)' }}>coach@axistrainingsystems.com</a>. We will delete it within 30 days, except where the law requires us to keep a record.</p>
+        </Section>
+
+        <Section title="4. How We Use Your Information">
           <p style={{ marginBottom: '.75rem' }}>We use the information collected solely to:</p>
           <ul style={{ listStyle: 'none', padding: 0 }}>
             <Li>Evaluate coaching applications and match athletes with coaches</Li>
@@ -78,10 +100,10 @@ export default function PrivacyPolicy({ onClose }: Props) {
             <Li>Communicate with you via WhatsApp and email regarding your program</Li>
             <Li>Improve our coaching methodology and service quality</Li>
           </ul>
-          <p style={{ marginTop: '.75rem' }}>We do not use your information for automated decision-making or profiling beyond the direct coaching relationship. Website visitor data collected via tracking technologies described in Section 4 may be used to show Axis Training Systems advertisements to people who have previously visited this site (retargeting) on platforms such as Meta (Facebook/Instagram) and Google.</p>
+          <p style={{ marginTop: '.75rem' }}>We do not use your information for automated decision-making or profiling beyond the direct coaching relationship. Website visitor data collected via tracking technologies described in Section 5 may be used to show Axis Training Systems advertisements to people who have previously visited this site (retargeting) on platforms such as Meta (Facebook/Instagram) and Google.</p>
         </Section>
 
-        <Section title="4. Tracking Technologies, Advertising & Analytics">
+        <Section title="5. Tracking Technologies, Advertising & Analytics">
           <p style={{ marginBottom: '.75rem' }}>
             Axis Training Systems uses industry-standard advertising and tracking technologies to measure the performance of our marketing campaigns and to show relevant ads to people who have previously visited this website. These technologies include:
           </p>
@@ -110,7 +132,7 @@ export default function PrivacyPolicy({ onClose }: Props) {
           </p>
         </Section>
 
-        <Section title="5. How We Share Your Information">
+        <Section title="6. How We Share Your Information">
           <p style={{ marginBottom: '.75rem' }}>We do not sell or rent your personal information. We share data with the following categories of third parties:</p>
           <ul style={{ listStyle: 'none', padding: 0 }}>
             <Li><strong style={{ color: 'var(--text-dim)' }}>Meta Platforms, Inc.</strong> — website visitor event data is shared with Meta via the Meta Pixel for ad measurement and retargeting. Subject to{' '}<a href="https://www.facebook.com/privacy/policy/" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--text)' }}>Meta's Data Policy</a>.</Li>
@@ -122,7 +144,7 @@ export default function PrivacyPolicy({ onClose }: Props) {
           <p style={{ marginTop: '.75rem' }}>We do not share your personal information (name, email, application data) with ad platforms. Only anonymized or hashed website event data is shared for advertising purposes. All third parties are required to handle your data securely and only for the purposes described.</p>
         </Section>
 
-        <Section title="6. California Privacy Rights (CCPA / CPRA)">
+        <Section title="7. California Privacy Rights (CCPA / CPRA)">
           <p style={{ marginBottom: '.75rem' }}>
             As a California resident, you have the following rights under the California Consumer Privacy Act (CCPA) and California Privacy Rights Act (CPRA):
           </p>
@@ -130,7 +152,7 @@ export default function PrivacyPolicy({ onClose }: Props) {
             <Li><strong style={{ color: 'var(--text-dim)' }}>Right to Know</strong> — You may request disclosure of the categories and specific pieces of personal information we have collected about you.</Li>
             <Li><strong style={{ color: 'var(--text-dim)' }}>Right to Delete</strong> — You may request deletion of personal information we have collected, subject to certain exceptions.</Li>
             <Li><strong style={{ color: 'var(--text-dim)' }}>Right to Correct</strong> — You may request correction of inaccurate personal information we maintain about you.</Li>
-            <Li><strong style={{ color: 'var(--text-dim)' }}>Right to Opt-Out of Sale / Sharing</strong> — We do not sell your personal information. We do share anonymized website visitor data with Meta and Google for cross-context behavioral advertising (retargeting). California residents have the right to opt out of this sharing. To exercise this right, contact us at <a href="mailto:coach@axistrainingsystems.com" style={{ color: 'var(--text)' }}>coach@axistrainingsystems.com</a> or use the platform opt-out links in Section 4.</Li>
+            <Li><strong style={{ color: 'var(--text-dim)' }}>Right to Opt-Out of Sale / Sharing</strong> — We do not sell your personal information. We do share anonymized website visitor data with Meta and Google for cross-context behavioral advertising (retargeting). California residents have the right to opt out of this sharing. To exercise this right, contact us at <a href="mailto:coach@axistrainingsystems.com" style={{ color: 'var(--text)' }}>coach@axistrainingsystems.com</a> or use the platform opt-out links in Section 5.</Li>
             <Li><strong style={{ color: 'var(--text-dim)' }}>Right to Non-Discrimination</strong> — We will not discriminate against you for exercising any of your privacy rights.</Li>
             <Li><strong style={{ color: 'var(--text-dim)' }}>Right to Limit Use of Sensitive Information</strong> — We only use sensitive personal information (health data, etc.) to provide the coaching services you requested.</Li>
           </ul>
@@ -141,30 +163,38 @@ export default function PrivacyPolicy({ onClose }: Props) {
           </p>
         </Section>
 
-        <Section title="7. Data Retention">
+        <Section title="8. Data Retention">
           <p>We retain your application data for the duration of the coaching relationship plus 12 months. If your application is not accepted, data is deleted within 90 days. You may request earlier deletion at any time.</p>
         </Section>
 
-        <Section title="8. Security">
+        <Section title="9. Security">
           <p>We take reasonable measures to protect your personal information. Application data is transmitted securely via HTTPS. Communication occurs through WhatsApp, which provides end-to-end encryption. However, no method of transmission over the internet is 100% secure.</p>
         </Section>
 
-        <Section title="9. Children's Privacy">
+        <Section title="10. Children's Privacy">
           <p>Our services are not directed to individuals under the age of 18. We do not knowingly collect personal information from minors. If you believe we have inadvertently collected such information, please contact us immediately.</p>
         </Section>
 
-        <Section title="10. Changes to This Policy">
+        <Section title="11. Changes to This Policy">
           <p>We may update this Privacy Policy periodically. The "Last Updated" date at the top of this page reflects the most recent revision. Continued use of our services after changes constitutes acceptance of the updated policy.</p>
         </Section>
 
-        <Section title="11. Contact Us">
+        <Section title="12. Contact Us">
           <p>
             For privacy-related questions, requests, or complaints, contact:<br />
             <a href="mailto:coach@axistrainingsystems.com" style={{ color: 'var(--text)' }}>coach@axistrainingsystems.com</a>
           </p>
         </Section>
 
-        <button
+        {isPage ? (
+          <a
+            href={href('/')}
+            className="block w-full text-center text-white text-xs font-black py-4 rounded tracking-widest uppercase mt-2"
+            style={{ background: '#272C84', textDecoration: 'none' }}
+          >
+            Back to Axis
+          </a>
+        ) : <button
           onClick={onClose}
           className="w-full text-white text-xs font-black py-4 rounded tracking-widest uppercase mt-2"
           style={{ background: '#272C84', border: 'none', cursor: 'pointer' }}
@@ -172,7 +202,7 @@ export default function PrivacyPolicy({ onClose }: Props) {
           onMouseLeave={e => (e.currentTarget.style.background = '#272C84')}
         >
           Close
-        </button>
+        </button>}
       </div>
     </div>
   )

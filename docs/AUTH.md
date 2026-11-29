@@ -193,6 +193,27 @@ secret come from Google Cloud, and Supabase's own callback
 (`https://<ref>.supabase.co/auth/v1/callback`) must be an authorised redirect URI
 on the Google side.
 
+### 2b. Google's own button (removes "continue to <ref>.supabase.co")
+
+The redirect flow sends Google's consent screen Supabase's callback, so Google
+names `<ref>.supabase.co`. `GoogleSignIn` (src/pages/auth/GoogleSignIn.tsx)
+instead renders Google Identity Services' button: Google returns an ID token to
+the page, `signInWithGoogleIdToken` hands it to Supabase with a nonce, and the
+popup names this site. It lands on the same `handle_new_user` trigger.
+
+To turn it on:
+
+1. Google Cloud → APIs & Services → Credentials → the web client Supabase uses →
+   **Authorized JavaScript origins**: add every origin the app is served from
+   (and `http://localhost:5173`).
+2. Vercel → Environment Variables: `VITE_GOOGLE_CLIENT_ID` = that client ID,
+   then redeploy (Vite inlines it at build time).
+
+Order matters: with the variable set but the origin missing, the button renders
+and Google refuses it. Unset, or if Google's script fails to load, the original
+redirect button is used. The CSP in BOTH `index.html` and `vercel.json` allows
+`https://accounts.google.com/gsi/` for script, style, connect and frame.
+
 ### 3. Redirect allow-list
 
 **Authentication → URL Configuration → Redirect URLs.** Add every origin the app

@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import {
-  signInWithGoogle, signInWithPassword, signUpWithPassword, sendMagicLink,
+  signInWithPassword, signUpWithPassword, sendMagicLink,
   MIN_PASSWORD_LENGTH,
 } from '../../lib/account'
 import { sendPasswordReset } from '../../lib/auth'
 import { homeFor, safeNext } from '../../lib/authRoute'
 import { href } from '../../utils/nav'
-import { AuthShell, Notice, GoogleButton, Divider, primaryButton, linkButton } from './AuthShell'
+import { AuthShell, Notice, Divider, primaryButton, linkButton } from './AuthShell'
+import { GoogleSignIn } from './GoogleSignIn'
 
 type Mode = 'signin' | 'signup' | 'magic' | 'reset'
 
@@ -99,10 +100,11 @@ export default function SignInPage() {
 
       {mode !== 'reset' && (
         <>
-          <GoogleButton
-            onClick={() => void run(() => signInWithGoogle(next ?? undefined))}
+          <GoogleSignIn
+            next={next ?? undefined}
+            signup={mode === 'signup'}
             disabled={busy}
-            label={mode === 'signup' ? 'Sign up with Google' : 'Continue with Google'}
+            onError={message => { setError(message); setSent(null) }}
           />
           <Divider>or</Divider>
         </>
