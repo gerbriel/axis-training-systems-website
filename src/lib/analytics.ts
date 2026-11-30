@@ -33,6 +33,8 @@ export function redactPath(path: string): string {
   return path
     .replace(/^(\/[^/]*)?\/booking\/[^/?#]+/, '$1/booking/:token')
     .replace(/^(\/[^/]*)?\/invite\/[^/?#]+/, '$1/invite/:token')
+    // /welcome/<token> (052): a client's "Send invite" link, same shape of secret.
+    .replace(/^(\/[^/]*)?\/welcome\/[^/?#]+/, '$1/welcome/:token')
 }
 
 function redactReferrer(raw: string): string | null {

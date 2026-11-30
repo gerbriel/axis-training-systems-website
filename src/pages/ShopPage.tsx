@@ -6,6 +6,7 @@ import {
 } from '../lib/store'
 import type { StoreProduct, StoreVariant, CartLine } from '../lib/store'
 import { demoParamActive } from '../lib/dashboard'
+import { externalHref, externalStoreName, isExternalProduct, sellableCart } from '../lib/externalProducts'
 
 const ACCENT = '#272C84'
 const CART_KEY = 'axis_shop_cart'
@@ -60,20 +61,37 @@ export default function ShopPage() {
     try { localStorage.setItem(CART_KEY, JSON.stringify(cart)) } catch { /* ignore */ }
   }, [cart])
 
+  // A saved cart can name an item that has since moved to another store (or
+  // been retired). Once the catalog is in, prune those lines so the count in
+  // the header matches what checkout will actually send.
+  useEffect(() => {
+    if (loading || loadError) return
+    setCart((prev) => {
+      const kept = sellableCart(prev, products)
+      return kept.length === prev.length ? prev : kept
+    })
+  }, [products, loading, loadError])
+
+  // Only Axis-sold products are indexed, so a drop-ship variant can never
+  // resolve to a cart line, a price or a checkout item.
   const variantIndex = useMemo(() => {
     const map = new Map<string, VariantRef>()
-    for (const p of products) for (const v of p.variants) map.set(v.id, { product: p, variant: v })
+    for (const p of products) {
+      if (isExternalProduct(p)) continue
+      for (const v of p.variants) map.set(v.id, { product: p, variant: v })
+    }
     return map
   }, [products])
 
   const addToCart = useCallback((variantId: string, qty = 1) => {
+    if (!variantIndex.has(variantId)) return
     setPlaced(null)
     setCart((prev) => {
       const existing = prev.find((l) => l.variantId === variantId)
       if (existing) return prev.map((l) => (l.variantId === variantId ? { ...l, qty: l.qty + qty } : l))
       return [...prev, { variantId, qty }]
     })
-  }, [])
+  }, [variantIndex])
 
   const setQty = useCallback((variantId: string, qty: number) => {
     setCart((prev) => prev.flatMap((l) => {
@@ -88,14 +106,14 @@ export default function ShopPage() {
     .filter((x): x is { line: CartLine; ref: VariantRef } => !!x.ref)
 
   const subtotal = cartLines.reduce((s, { line, ref }) => s + variantPriceCents(ref.product, ref.variant) * line.qty, 0)
-  const cartCount = cart.reduce((s, l) => s + l.qty, 0)
+  const cartCount = cartLines.reduce((s, { line }) => s + line.qty, 0)
 
   const canPlace = cartLines.length > 0 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) && name.trim().length > 0
 
   const placeOrder = async () => {
     setCheckoutError(null); setPlacing(true)
     try {
-      const result = await checkout(cart, { email: email.trim(), name: name.trim() }, isDemo)
+      const result = await checkout(cartLines.map(({ line }) => line), { email: email.trim(), name: name.trim() }, isDemo, products)
       if (result.url) { window.location.href = result.url; return }
       // Records-only (no Stripe): the order is logged for the team to confirm.
       setCart([]); try { localStorage.removeItem(CART_KEY) } catch { /* ignore */ }
@@ -139,7 +157,9 @@ export default function ShopPage() {
             {/* Products */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))', gap: '1.5rem' }}>
               {products.map((p) => (
-                <ProductCard key={p.id} product={p} onAdd={addToCart} />
+                isExternalProduct(p)
+                  ? <ExternalProductCard key={p.id} product={p} />
+                  : <ProductCard key={p.id} product={p} onAdd={addToCart} />
               ))}
             </div>
 
@@ -294,6 +314,67 @@ function ProductCard({ product, onAdd }: { product: StoreProduct; onAdd: (varian
       >
         {soldOut ? 'Sold out' : 'Add to cart'}
       </button>
+    </div>
+  )
+}
+
+/**
+ * A drop-ship item (051). Same card, same type ramp, but the action is a link
+ * out to the vendor's store, where the buyer chooses a size and pays. There is
+ * no size picker and no add-to-cart: Axis does not stock or charge for it.
+ */
+function ExternalProductCard({ product }: { product: StoreProduct }) {
+  const store = externalStoreName(product)
+  const href = externalHref(product)
+
+  return (
+    <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '.5rem', padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '.75rem' }}>
+      {product.imageUrl && (
+        <img src={product.imageUrl} alt={product.name} style={{ width: '100%', height: 180, objectFit: 'cover', borderRadius: '.3rem', background: 'var(--bg)' }} />
+      )}
+      <div>
+        <h3 style={{ color: 'var(--text)', fontSize: '.95rem', fontWeight: 800 }}>{product.name}</h3>
+        {/* The vendor sets the price. A row saved without one is 0 cents, and
+            "$0.00" is a lie, so the line is left out rather than printed. */}
+        {product.priceCents > 0 && (
+          <div style={{ color: 'var(--text)', fontSize: '.85rem', fontWeight: 700, marginTop: '.15rem' }}>{money(product.priceCents)}</div>
+        )}
+        <div style={{ color: 'var(--text-3)', fontSize: '.68rem', fontWeight: 600, marginTop: '.3rem' }}>Sold by {store}</div>
+      </div>
+      {product.description && (
+        <p style={{ color: 'var(--text-3)', fontSize: '.78rem', lineHeight: 1.5, flex: 1 }}>{product.description}</p>
+      )}
+
+      {href ? (
+        <a
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Buy ${product.name} on ${store} (opens in a new tab)`}
+          style={{
+            display: 'block', textAlign: 'center', textDecoration: 'none',
+            background: 'transparent', border: `1px solid ${ACCENT}`, color: ACCENT,
+            fontSize: '.68rem', fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase',
+            padding: '.6rem', borderRadius: '.3rem', fontFamily: 'inherit',
+          }}
+        >
+          Buy on {store} ↗
+        </a>
+      ) : (
+        <span
+          style={{
+            display: 'block', textAlign: 'center',
+            background: 'var(--surface-2)', border: '1px solid var(--border)', color: 'var(--text-4)',
+            fontSize: '.68rem', fontWeight: 800, letterSpacing: '.1em', textTransform: 'uppercase',
+            padding: '.6rem', borderRadius: '.3rem',
+          }}
+        >
+          Not available right now
+        </span>
+      )}
+      <p style={{ color: 'var(--text-4)', fontSize: '.65rem', textAlign: 'center', marginTop: '-.35rem' }}>
+        Sizes, shipping and payment are handled by {store}.
+      </p>
     </div>
   )
 }

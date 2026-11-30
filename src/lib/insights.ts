@@ -24,7 +24,6 @@ export type MetricKey =
   | 'funnel'
   | 'leads'
   | 'revenue'
-  | 'coach_hours'
   | 'form_submissions'
 
 export interface ReportConfig {
@@ -60,7 +59,6 @@ export const METRICS: MetricMeta[] = [
   { key: 'funnel',           label: 'Booking funnel',   description: 'Sessions reaching each step of the booking flow.', charts: ['funnel', 'bar'] },
   { key: 'leads',            label: 'Applications',     description: 'Incoming applications, grouped by status.',      charts: ['donut', 'bar'] },
   { key: 'revenue',          label: 'Revenue',          description: 'Order revenue over time (sales vertical).',      charts: ['bar', 'line'], guarded: true },
-  { key: 'coach_hours',      label: 'Coach hours',      description: 'Logged work-shift hours per coach.',             charts: ['bar'], guarded: true },
   { key: 'form_submissions', label: 'Form submissions', description: 'Intake form submissions over time.',            charts: ['bar', 'line'], guarded: true },
 ]
 
@@ -165,11 +163,6 @@ export interface RevenueResult {
   points: { key: string; revenueCents: number; orders: number }[]
   totalCents: number
   totalOrders: number
-}
-export interface CoachHoursResult {
-  available: boolean
-  rows: { coachSlug: string; coachName: string; minutes: number; entries: number }[]
-  totalMinutes: number
 }
 export interface SubmissionsResult {
   available: boolean
@@ -334,36 +327,6 @@ export async function fetchRevenue(range: DateRange, bucket: Bucket, isDemo = fa
     totalCents: points.reduce((a, p) => a + p.revenueCents, 0),
     totalOrders: points.reduce((a, p) => a + p.orders, 0),
   }
-}
-
-// ── Coach hours (guarded sibling: time_entries / 022) ────────────────────────
-
-export async function fetchCoachHours(range: DateRange, isDemo = false): Promise<CoachHoursResult> {
-  let rows: { coachSlug: string; coachName: string; minutes: number; entries: number }[]
-
-  if (useDemo(isDemo)) {
-    const demo = ['Ronnie Vallejo', 'Seth Burman', 'Alex Rivera', 'Jordan Cole']
-    const rnd = seeded(seedFromKey('hours' + range.from))
-    rows = demo.map((coachName, i) => ({
-      coachSlug: coachName.toLowerCase().replace(/\s+/g, '-'),
-      coachName,
-      minutes: Math.floor(rnd() * 1800) + 600,
-      entries: Math.floor(rnd() * 20) + 8,
-    })).sort((a, b) => b.minutes - a.minutes)
-  } else {
-    const data = await callRpc<{ coach_slug: string; coach_name: string; minutes: number; entries: number }>(
-      'report_coach_hours', { p_from: range.from, p_to: range.to }
-    )
-    if (data.length === 0) return { available: false, rows: [], totalMinutes: 0 }
-    rows = data.map(r => ({
-      coachSlug: r.coach_slug,
-      coachName: r.coach_name || r.coach_slug,
-      minutes: Number(r.minutes),
-      entries: Number(r.entries),
-    }))
-  }
-
-  return { available: true, rows, totalMinutes: rows.reduce((a, r) => a + r.minutes, 0) }
 }
 
 // ── Form submissions over time (guarded sibling: form_submissions / 024) ─────

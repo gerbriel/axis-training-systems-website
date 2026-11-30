@@ -846,7 +846,7 @@ export async function saveBlock(id: string, value: unknown, isDemo = false): Pro
   if (error) return { ok: false, message: writeMessage(error, 'That did not save.') }
   // An RLS refusal on the update path arrives as a success with no rows rather
   // than an error, which is why every write in this repo asks for the row back
-  // (contentApi.ts:289-336, siteSettings.ts:40-52).
+  // (contentApi.ts:289-336).
   if (!Array.isArray(data) || data.length === 0) {
     return { ok: false, message: 'That did not save. Your account may not have permission to edit the site copy.' }
   }

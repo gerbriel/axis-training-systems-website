@@ -31,11 +31,24 @@ export function useMediaQuery(query: string): boolean {
  *
  * `valid` must be a module-level constant — it is read on every popstate.
  */
-export function useUrlTab<T extends string>(valid: readonly T[], fallback: T): [T, (t: T) => void] {
+export interface TabWriteOptions {
+  /** replaceState instead of pushState: for corrections, never for clicks. */
+  replace?: boolean
+  /** Other query params to drop in the same history entry (a hub's ?view=). */
+  strip?: readonly string[]
+  /** Drop the #hash in the same entry (a hosted panel's own sub-tab). */
+  clearHash?: boolean
+}
+
+export function useUrlTab<T extends string>(
+  valid: readonly T[],
+  fallback: T,
+  param = 'tab',
+): [T, (t: T, opts?: TabWriteOptions) => void] {
   const read = useCallback((): T => {
-    const t = new URLSearchParams(window.location.search).get('tab')
+    const t = new URLSearchParams(window.location.search).get(param)
     return (valid as readonly string[]).includes(t ?? '') ? (t as T) : fallback
-  }, [valid, fallback])
+  }, [valid, fallback, param])
 
   const [tab, setTabState] = useState<T>(read)
 
@@ -45,15 +58,22 @@ export function useUrlTab<T extends string>(valid: readonly T[], fallback: T): [
     return () => window.removeEventListener('popstate', onPop)
   }, [read])
 
-  const setTab = useCallback((t: T) => {
+  const setTab = useCallback((t: T, opts?: TabWriteOptions) => {
     setTabState(t)
     const url = new URL(window.location.href)
-    if (t === fallback) url.searchParams.delete('tab')
-    else url.searchParams.set('tab', t)
+    if (t === fallback) url.searchParams.delete(param)
+    else url.searchParams.set(param, t)
+    for (const p of opts?.strip ?? []) url.searchParams.delete(p)
+    if (opts?.clearHash) url.hash = ''
     // Re-selecting the active tab must not push a duplicate entry — Back would
     // appear to do nothing until the stack of identical URLs is unwound.
-    if (url.href !== window.location.href) window.history.pushState({}, '', url)
-  }, [fallback])
+    if (url.href === window.location.href) return
+    // A correction (the URL named a tab this person may not open) rewrites the
+    // entry in place. Pushing it would make Back return to the bad URL, which
+    // corrects again, which is a Back button that does nothing.
+    if (opts?.replace) window.history.replaceState({}, '', url)
+    else window.history.pushState({}, '', url)
+  }, [fallback, param])
 
   return [tab, setTab]
 }
@@ -78,13 +98,22 @@ export function useDemoParamSync(setter: (active: boolean) => void): void {
  * mid-demo), and exiting strips the param — previously "Exit Demo" only
  * flipped React state, so a ?demo=1 URL silently re-entered demo on reload.
  */
+/**
+ * Switched off for launch (2026-11-29): the demo is not reachable on the live
+ * site. ?demo=1 is ignored everywhere, the login pages show no demo button,
+ * and the home page has no demo widget. Flip DEMO_ENABLED to bring it back;
+ * every entry point reads it from here.
+ */
+export const DEMO_ENABLED = false
+
 export function demoParamActive(): boolean {
+  if (!DEMO_ENABLED) return false
   return new URLSearchParams(window.location.search).get('demo') === '1'
 }
 
 export function setDemoParam(on: boolean): void {
   const url = new URL(window.location.href)
-  if (on) url.searchParams.set('demo', '1')
+  if (on && DEMO_ENABLED) url.searchParams.set('demo', '1')
   else url.searchParams.delete('demo')
   window.history.replaceState({}, '', url)
 }

@@ -6,6 +6,7 @@ import {
   fetchProducts, adjustStock, isLowStock, totalStock, LOW_STOCK_THRESHOLD,
   type Product, type ProductVariant,
 } from '../../lib/catalog'
+import { isExternalProduct } from '../../lib/externalProducts'
 
 /**
  * Stock, per size, and the one safe way to move it.
@@ -15,6 +16,11 @@ import {
  * adjust_stock RPC, which writes the ledger and refuses to drop a count below
  * zero. So this screen cannot oversell and cannot lose the history of why a
  * number moved; both live in the database, not in this component.
+ *
+ * Drop-ship products (051) are bought and shipped by another store, so Axis
+ * holds no units of them. They are left out of the counts and the low-stock
+ * flag, and listed at the bottom as "not stocked here" rather than as a row of
+ * zeros that would read like "sold out".
  */
 
 const ACCENT = '#272C84'
@@ -154,18 +160,21 @@ export default function InventoryPanel({ isDemo = false }: { isDemo?: boolean })
     })))
   }, [])
 
+  const stocked = useMemo(() => products.filter(p => !isExternalProduct(p)), [products])
+  const external = useMemo(() => products.filter(isExternalProduct), [products])
+
   const lowCount = useMemo(
-    () => products.reduce((n, p) => n + p.variants.filter(v => isLowStock(v.stockQty)).length, 0),
-    [products]
+    () => stocked.reduce((n, p) => n + p.variants.filter(v => isLowStock(v.stockQty)).length, 0),
+    [stocked]
   )
-  const unitTotal = useMemo(() => products.reduce((n, p) => n + totalStock(p), 0), [products])
+  const unitTotal = useMemo(() => stocked.reduce((n, p) => n + totalStock(p), 0), [stocked])
 
   const shown = useMemo(() => {
-    if (!lowOnly) return products
-    return products
+    if (!lowOnly) return stocked
+    return stocked
       .map(p => ({ ...p, variants: p.variants.filter(v => isLowStock(v.stockQty)) }))
       .filter(p => p.variants.length > 0)
-  }, [products, lowOnly])
+  }, [stocked, lowOnly])
 
   return (
     <div className="dash-pad">
@@ -208,7 +217,11 @@ export default function InventoryPanel({ isDemo = false }: { isDemo?: boolean })
         </div>
       ) : shown.length === 0 ? (
         <p style={{ color: 'var(--text-4)', fontSize: '.85rem', maxWidth: 760 }}>
-          {lowOnly ? 'Nothing is low. Everything is above the threshold.' : 'No products yet. Add one in the Catalog tab and it will appear here.'}
+          {lowOnly
+            ? 'Nothing is low. Everything is above the threshold.'
+            : external.length > 0
+              ? 'Nothing is stocked here yet. Every product is sold on another site.'
+              : 'No products yet. Add one in the Catalog tab and it will appear here.'}
         </p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', maxWidth: 760 }}>
@@ -231,6 +244,24 @@ export default function InventoryPanel({ isDemo = false }: { isDemo?: boolean })
               </div>
             )
           })}
+        </div>
+      )}
+
+      {!loading && !outage && !lowOnly && external.length > 0 && (
+        <div style={{ maxWidth: 760, marginTop: '2rem' }}>
+          <p style={{ ...microLabel, marginBottom: '.4rem' }}>Not stocked here</p>
+          <p style={{ color: 'var(--text-3)', fontSize: '.78rem', lineHeight: 1.6, marginBottom: '.85rem' }}>
+            Sold and shipped by another store. Axis holds no units, so there is nothing to count or adjust.
+          </p>
+          <div style={{ border: '1px solid var(--surface-2)', borderRadius: '.25rem', overflow: 'hidden' }}>
+            {external.map((p, i) => (
+              <div key={p.id} style={{ display: 'flex', gap: '.75rem', alignItems: 'center', padding: '.85rem 1.1rem', borderBottom: i < external.length - 1 ? '1px solid var(--surface)' : 'none', flexWrap: 'wrap' }}>
+                <span style={{ color: p.isActive ? 'var(--text)' : 'var(--text-4)', fontWeight: 700, fontSize: '.85rem', flex: 1, minWidth: 160 }}>{p.name}</span>
+                {!p.isActive && <span style={{ color: 'var(--text-4)', fontSize: '.6rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', border: '1px solid var(--border-mid)', padding: '.1rem .4rem', borderRadius: '.2rem' }}>Hidden</span>}
+                <span style={{ color: 'var(--text-4)', fontSize: '.72rem' }}>Sold on {p.externalLabel ?? 'another site'}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

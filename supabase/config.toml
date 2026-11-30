@@ -29,6 +29,9 @@ verify_jwt = false
 # checked against exactly one row.
 verify_jwt = false
 
+# client-create and client-invite (052) are deliberately absent too: staff-only,
+# JWT gate ON, and each re-verifies the caller before acting as the service role.
+#
 # invite-send and booking-notify are deliberately absent: both keep the platform
 # JWT gate ON. invite-send is the endpoint that hands out access to the site and
 # the caller has to be somebody; booking-notify is invoked by cron with the

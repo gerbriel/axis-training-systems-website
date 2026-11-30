@@ -250,6 +250,46 @@ textarea.field { resize: vertical; }
 .dash-pagehead { padding: 1.5rem 2rem; border-bottom: 1px solid var(--surface); background: var(--bg); }
 .dash-pad { padding: 2rem; }
 
+/* Hub sub-tabs: the row under a page title that picks between the screens one
+   rail entry hosts (Calendar | Bookings | Availability). Scrolls sideways on a
+   narrow screen instead of wrapping into a block. */
+.dash-hubtabs {
+  display: flex; gap: .25rem; padding: .75rem 2rem 0;
+  border-bottom: 1px solid var(--surface); overflow-x: auto; scrollbar-width: none;
+}
+.dash-hubtabs::-webkit-scrollbar { display: none; }
+.dash-hubtab {
+  display: inline-flex; align-items: center;
+  background: none; border: none; cursor: pointer; font-family: inherit;
+  color: var(--text-3); font-size: .7rem; font-weight: 800;
+  letter-spacing: .1em; text-transform: uppercase; white-space: nowrap;
+  padding: .5rem .6rem .75rem; border-bottom: 2px solid transparent; margin-bottom: -1px;
+}
+.dash-hubtab[data-active="true"] { color: var(--text); border-bottom-color: #272C84; }
+@media (hover: hover) {
+  .dash-hubtab:not([data-active="true"]):hover { color: var(--text-2); }
+}
+
+/* Settings: a short sectioned list on the left, the chosen area on the right.
+   Collapses to a horizontal strip on phones so the panel gets the full width. */
+.settings-layout {
+  display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 1fr);
+  gap: 1rem; align-items: start; padding: 1.5rem 0 0 2rem;
+}
+/* The hosted panels carry their own 2rem padding, so the layout adds none on
+   the content side: the same inset as every other hub. */
+.settings-nav { display: flex; flex-direction: column; gap: 1.25rem; position: sticky; top: 1rem; }
+.settings-navitem {
+  display: block; width: 100%; text-align: left;
+  background: none; border: none; border-left: 2px solid transparent;
+  color: var(--text-3); font-size: .8rem; font-weight: 500;
+  padding: .5rem .75rem; cursor: pointer; font-family: inherit; border-radius: 0 .2rem .2rem 0;
+}
+.settings-navitem[data-active="true"] { background: var(--surface); border-left-color: #272C84; color: var(--text); font-weight: 700; }
+@media (hover: hover) {
+  .settings-navitem:not([data-active="true"]):hover { color: var(--text-2); }
+}
+
 .dash-demo-banner {
   display: flex; align-items: center; gap: .6rem;
   background: rgba(39,44,132,.1); border: 1px solid rgba(39,44,132,.4);
@@ -286,6 +326,26 @@ textarea.field { resize: vertical; }
   .dash-has-bottombar { padding-bottom: 4.5rem; }
   .dash-pagehead { padding: 1rem; }
   .dash-pad { padding: 1rem; }
+  .dash-hubtabs {
+    padding: .5rem 1rem 0;
+    /* A fade on the right edge says there is more; the scrollbar is hidden. */
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent);
+  }
+  .settings-layout { grid-template-columns: 1fr; gap: 0; padding: 0; }
+  .settings-nav {
+    flex-direction: row; gap: 1rem; position: static; overflow-x: auto; scrollbar-width: none;
+    padding: .5rem 1rem 0; border-bottom: 1px solid var(--surface);
+  }
+  .settings-nav::-webkit-scrollbar { display: none; }
+  .settings-nav > div { display: flex; gap: .25rem; align-items: stretch; }
+  .settings-nav .dash-group-label { display: none; }
+  .settings-navitem {
+    width: auto; white-space: nowrap; border-left: none; border-radius: 0;
+    border-bottom: 2px solid transparent; padding: .5rem .6rem .75rem;
+    font-size: .7rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
+  }
+  .settings-navitem[data-active="true"] { background: none; border-bottom-color: #272C84; }
   .dash-shell input, .dash-shell select, .dash-shell textarea { font-size: 16px !important; }
   .dash-hide-mobile { display: none !important; }
 }

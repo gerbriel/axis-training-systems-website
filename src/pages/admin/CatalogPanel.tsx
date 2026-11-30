@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { useState, useEffect, useCallback, useMemo, useId } from 'react'
 import DemoBanner from '../../components/dashboard/DemoBanner'
 import { usePermissions } from '../../lib/usePermissions'
 import { clampInt, safeUrl } from '../../utils/sanitize'
@@ -12,6 +12,9 @@ import {
   dollarsToCents, centsToDollarString, slugify, totalStock,
   type Product, type ProductCategory, type ProductVariant, type VariantInput,
 } from '../../lib/catalog'
+import {
+  EXTERNAL_LABEL_MAX, EXTERNAL_URL_MAX, externalLabelError, externalPriceError, externalUrlError, isExternalProduct,
+} from '../../lib/externalProducts'
 
 /**
  * The merch catalog — the products, with their sizes and prices — and the home
@@ -58,16 +61,43 @@ interface Fields {
   sku: string
   imageUrl: string
   isActive: boolean
+  /** "Sold on another site" (051): the shop links out instead of selling it. */
+  isExternal: boolean
+  externalUrl: string
+  externalLabel: string
 }
 
-const EMPTY_FIELDS: Fields = { name: '', slug: '', description: '', categoryId: '', priceDollars: '', sku: '', imageUrl: '', isActive: true }
+const EMPTY_FIELDS: Fields = {
+  name: '', slug: '', description: '', categoryId: '', priceDollars: '', sku: '', imageUrl: '', isActive: true,
+  isExternal: false, externalUrl: '', externalLabel: '',
+}
 
 function fieldsFromProduct(p: Product): Fields {
   return {
     name: p.name, slug: p.slug ?? '', description: p.description ?? '',
     categoryId: p.categoryId ?? '', priceDollars: centsToDollarString(p.priceCents),
     sku: p.sku ?? '', imageUrl: p.imageUrl ?? '', isActive: p.isActive,
+    isExternal: isExternalProduct(p), externalUrl: p.externalUrl ?? '', externalLabel: p.externalLabel ?? '',
   }
+}
+
+/** The pair to store: both set when the toggle is on, both cleared when it is off. */
+function externalValues(f: Fields): { externalUrl: string | null; externalLabel: string | null } {
+  return f.isExternal
+    ? { externalUrl: f.externalUrl.trim(), externalLabel: f.externalLabel.trim() }
+    : { externalUrl: null, externalLabel: null }
+}
+
+/**
+ * Form-level checks run before a save: the image link, then for a drop-ship
+ * item the store link pair and a real price (the card prints it, and a blank
+ * price field is 0 cents, which would print as $0.00).
+ */
+function fieldsError(f: Fields): string | null {
+  const img = imageUrlError(f.imageUrl)
+  if (img) return img
+  if (!f.isExternal) return null
+  return externalUrlError(f.externalUrl) ?? externalLabelError(f.externalLabel) ?? externalPriceError(dollarsToCents(f.priceDollars))
 }
 
 /** Client-side image URL guard, mirroring the DB CHECK (http/https only). */
@@ -79,6 +109,8 @@ function imageUrlError(url: string): string | null {
 }
 
 function ProductFields({ fields, set, categories }: { fields: Fields; set: (f: Fields) => void; categories: ProductCategory[] }) {
+  // The create form and an open editor can both be on screen, so the ids are per instance.
+  const uid = useId()
   return (
     <div style={{ display: 'grid', gap: '.9rem' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '.9rem' }}>
@@ -124,6 +156,32 @@ function ProductFields({ fields, set, categories }: { fields: Fields; set: (f: F
         <label className="field-label">Description</label>
         <textarea className="field" rows={3} maxLength={1000} value={fields.description} placeholder="What it is, how it fits."
           onChange={e => set({ ...fields, description: e.target.value })} />
+      </div>
+
+      <div style={{ border: '1px solid var(--surface-2)', borderRadius: '.25rem', padding: '.85rem', display: 'grid', gap: '.75rem' }}>
+        <label style={{ display: 'flex', gap: '.6rem', alignItems: 'center', cursor: 'pointer' }}>
+          <input type="checkbox" checked={fields.isExternal} onChange={e => set({ ...fields, isExternal: e.target.checked })} style={{ width: 16, height: 16, accentColor: ACCENT }} />
+          <span style={{ color: 'var(--text-2)', fontSize: '.82rem', fontWeight: 600 }}>Sold on another site</span>
+        </label>
+        {fields.isExternal ? (
+          <>
+            <p style={{ color: 'var(--text-4)', fontSize: '.7rem', lineHeight: 1.5 }}>
+              The shop shows this item with a Buy button that opens the other store. Buyers pay there, and it never goes in the Axis cart or touches Axis stock.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '.9rem' }}>
+              <div>
+                <label className="field-label" htmlFor={`${uid}-ext-url`}>Store link</label>
+                <input id={`${uid}-ext-url`} className="field" maxLength={EXTERNAL_URL_MAX} value={fields.externalUrl} placeholder="https://store.example.com/product"
+                  onChange={e => set({ ...fields, externalUrl: e.target.value })} />
+              </div>
+              <div>
+                <label className="field-label" htmlFor={`${uid}-ext-label`}>Store name</label>
+                <input id={`${uid}-ext-label`} className="field" maxLength={EXTERNAL_LABEL_MAX} value={fields.externalLabel} placeholder="Vendor name, shown on the Buy button"
+                  onChange={e => set({ ...fields, externalLabel: e.target.value })} />
+              </div>
+            </div>
+          </>
+        ) : null}
       </div>
 
       <label style={{ display: 'flex', gap: '.6rem', alignItems: 'center', cursor: 'pointer' }}>
@@ -176,11 +234,13 @@ function CreateProduct({ categories, isDemo, onCreated, onCancel }: {
   const submit = async () => {
     if (busy) return
     if (!fields.name.trim()) { setError('A product needs a name.'); return }
-    const imgErr = imageUrlError(fields.imageUrl)
-    if (imgErr) { setError(imgErr); return }
+    const formErr = fieldsError(fields)
+    if (formErr) { setError(formErr); return }
 
     setBusy(true); setError(null)
-    const variants: VariantInput[] = vrows
+    // A drop-ship item gets the single implicit 'Default' line 025 expects of
+    // every product, and no sizes: the buyer picks those on the other store.
+    const variants: VariantInput[] = fields.isExternal ? [] : vrows
       .filter(r => r.name.trim() || r.sku.trim() || r.stock > 0)
       .map(r => ({
         name: r.name.trim() || null,
@@ -197,6 +257,7 @@ function CreateProduct({ categories, isDemo, onCreated, onCancel }: {
       priceCents: dollarsToCents(fields.priceDollars),
       sku: fields.sku.trim() || null,
       imageUrl: fields.imageUrl.trim() || null,
+      ...externalValues(fields),
       isActive: fields.isActive,
       variants,
     }, isDemo)
@@ -209,10 +270,12 @@ function CreateProduct({ categories, isDemo, onCreated, onCancel }: {
     <div style={{ border: `1px solid ${ACCENT}55`, borderRadius: '.25rem', padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '1.1rem' }}>
       <p style={microLabel}>New product</p>
       <ProductFields fields={fields} set={setFields} categories={categories} />
-      <div>
-        <p style={{ ...microLabel, marginBottom: '.6rem' }}>Sizes &amp; starting stock</p>
-        <CreateVariantRows rows={vrows} set={setVrows} />
-      </div>
+      {!fields.isExternal && (
+        <div>
+          <p style={{ ...microLabel, marginBottom: '.6rem' }}>Sizes &amp; starting stock</p>
+          <CreateVariantRows rows={vrows} set={setVrows} />
+        </div>
+      )}
       {error && <span style={{ color: DANGER, fontSize: '.78rem' }}>{error}</span>}
       <div style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>
         <button onClick={() => void submit()} disabled={busy} style={btn(ACCENT, '#fff')}>{busy ? 'Saving…' : 'Create product'}</button>
@@ -308,8 +371,8 @@ function EditProduct({ product, categories, isDemo, onPatched, onDeleted, onVari
 
   const saveFields = async () => {
     if (busy) return
-    const imgErr = imageUrlError(fields.imageUrl)
-    if (imgErr) { setError(imgErr); return }
+    const formErr = fieldsError(fields)
+    if (formErr) { setError(formErr); return }
     setBusy(true); setError(null)
     const res = await updateProduct(product.id, {
       name: fields.name,
@@ -319,6 +382,7 @@ function EditProduct({ product, categories, isDemo, onPatched, onDeleted, onVari
       priceCents: dollarsToCents(fields.priceDollars),
       sku: fields.sku.trim() || null,
       imageUrl: fields.imageUrl.trim() || null,
+      ...externalValues(fields),
       isActive: fields.isActive,
     }, isDemo)
     setBusy(false)
@@ -374,6 +438,14 @@ function EditProduct({ product, categories, isDemo, onPatched, onDeleted, onVari
         )}
       </div>
 
+      {isExternalProduct(product) ? (
+        <div style={{ borderTop: '1px solid var(--surface-2)', paddingTop: '1rem' }}>
+          <p style={{ ...microLabel, marginBottom: '.5rem' }}>Sizes</p>
+          <p style={{ color: 'var(--text-4)', fontSize: '.75rem', lineHeight: 1.5 }}>
+            Not stocked here. Sizes, stock and checkout for this item live on {product.externalLabel ?? 'the other store'}.
+          </p>
+        </div>
+      ) : (
       <div style={{ borderTop: '1px solid var(--surface-2)', paddingTop: '1rem' }}>
         <p style={{ ...microLabel, marginBottom: '.5rem' }}>Sizes</p>
         {product.variants.map(v => (
@@ -404,6 +476,7 @@ function EditProduct({ product, categories, isDemo, onPatched, onDeleted, onVari
           <button onClick={() => setNewSize({ ...BLANK_VROW })} style={{ ...btnGhost('var(--text-2)'), marginTop: '.6rem' }}>+ Add size</button>
         )}
       </div>
+      )}
     </div>
   )
 }
@@ -449,6 +522,7 @@ export default function CatalogPanel({ isDemo = false }: { isDemo?: boolean }) {
       ...p, name: f.name.trim(), slug: f.slug.trim() || slugify(f.name), description: f.description.trim() || null,
       categoryId: f.categoryId || null, priceCents: dollarsToCents(f.priceDollars),
       sku: f.sku.trim() || null, imageUrl: f.imageUrl.trim() || null, isActive: f.isActive,
+      ...externalValues(f),
     } : p))
   }
   const setVariants = (productId: string, variants: ProductVariant[]) =>
@@ -470,7 +544,7 @@ export default function CatalogPanel({ isDemo = false }: { isDemo?: boolean }) {
       </div>
       <p style={{ color: 'var(--text-3)', fontSize: '.8rem', lineHeight: 1.65, marginBottom: '1.25rem', maxWidth: 560 }}>
         {canManage
-          ? 'Each product has one or more sizes. Price is set here in dollars and stored to the cent; stock is set in the Inventory tab.'
+          ? 'Each product has one or more sizes. Price is set here in dollars and stored to the cent; stock is set in the Inventory tab. Items sold on another site link out from the shop and carry no stock here.'
           : 'Every product and size, including the ones hidden from the storefront. Read-only.'}
       </p>
 
@@ -520,9 +594,12 @@ export default function CatalogPanel({ isDemo = false }: { isDemo?: boolean }) {
                 <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
                   <span style={{ color: p.isActive ? 'var(--text)' : 'var(--text-4)', fontWeight: 700, fontSize: '.9rem' }}>{p.name}</span>
                   {!p.isActive && <span style={{ color: 'var(--text-4)', fontSize: '.58rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', border: '1px solid var(--border-mid)', padding: '.1rem .4rem', borderRadius: '.2rem' }}>Hidden</span>}
+                  {isExternalProduct(p) && <span style={{ color: 'var(--text-3)', fontSize: '.58rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', border: '1px solid var(--border-mid)', padding: '.1rem .4rem', borderRadius: '.2rem' }}>Other site</span>}
                 </div>
                 <span style={{ color: 'var(--text-4)', fontSize: '.72rem' }}>
-                  {p.categoryId ? (catName.get(p.categoryId) ?? 'Uncategorised') : 'Uncategorised'} · {p.variants.length} {p.variants.length === 1 ? 'size' : 'sizes'} · {totalStock(p)} in stock
+                  {p.categoryId ? (catName.get(p.categoryId) ?? 'Uncategorised') : 'Uncategorised'} · {isExternalProduct(p)
+                    ? `Sold on ${p.externalLabel ?? 'another site'} · not stocked here`
+                    : `${p.variants.length} ${p.variants.length === 1 ? 'size' : 'sizes'} · ${totalStock(p)} in stock`}
                 </span>
               </div>
               <span style={{ color: 'var(--text-2)', fontWeight: 900, fontSize: '.85rem', whiteSpace: 'nowrap' }}>{fmtMoney(p.priceCents)}</span>

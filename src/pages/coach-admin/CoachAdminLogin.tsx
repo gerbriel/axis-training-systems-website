@@ -20,7 +20,8 @@ interface Props {
    * `profiles.coach_slug`, checked by the caller and by every policy since 002.
    */
   coach: CoachDisplay
-  onDemo: () => void
+  /** Absent when the demo is switched off (DEMO_ENABLED in lib/dashboard). */
+  onDemo?: () => void
   sessionMismatch?: boolean
   onSignOut?: () => void
 }
@@ -171,6 +172,7 @@ export default function CoachAdminLogin({ coach, onDemo, sessionMismatch, onSign
         )}
 
         {/* Demo button */}
+        {onDemo && (<>
         <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', margin: '1.5rem 0' }}>
           <hr style={{ flex: 1, border: 'none', borderTop: '1px solid var(--border)' }} />
           <span style={{ color: 'var(--text-3)', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.15em', textTransform: 'uppercase', whiteSpace: 'nowrap' }}>or</span>
@@ -184,6 +186,7 @@ export default function CoachAdminLogin({ coach, onDemo, sessionMismatch, onSign
         >
           View Demo →
         </button>
+        </>)}
 
         <p style={{ color: 'var(--text-3)', fontSize: '.75rem', textAlign: 'center', marginTop: '2rem', lineHeight: 1.6 }}>
           This portal is for {coach.name} only.{' '}

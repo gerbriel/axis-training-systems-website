@@ -3,139 +3,128 @@ import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
 import {
   useUrlTab, useMediaQuery, MOBILE_QUERY,
-  demoParamActive, setDemoParam, useDemoParamSync,
+  DEMO_ENABLED, demoParamActive, setDemoParam, useDemoParamSync,
   fetchPendingCounts, ZERO_PENDING,
 } from '../lib/dashboard'
 import type { PendingCounts } from '../lib/dashboard'
 import AdminLogin from './admin/AdminLogin'
-import CRMPanel from './admin/CRMPanel'
-import BlogWorkspace from './admin/BlogWorkspace'
-import MeetsPanel from './admin/MeetsPanel'
-import BookingsPanel from './admin/BookingsPanel'
-import TestimonialsPanel from './admin/TestimonialsPanel'
-import ApprovalsPanel from './admin/ApprovalsPanel'
-import InvitationsPanel from './admin/InvitationsPanel'
-import MessagesHub from './admin/MessagesHub'      // hosts Inbox / Newsletters
-// ── Wave-1 verticals ──
-import CalendarPanel from './admin/CalendarPanel'
-import TimeClockPanel from './admin/TimeClockPanel'
-import FormsPanel from './admin/FormsPanel'
-import CatalogPanel from './admin/CatalogPanel'   // hosts Products / Categories / Inventory
-import SalesPanel from './admin/SalesPanel'        // hosts Sales / Orders / Expenses
-import InsightsPanel from './admin/InsightsPanel'  // hosts Reports / Analytics / Custom Reports / Marketing / Announcements
-import SettingsPanel from './admin/SettingsPanel'  // hosts General + Users + the settings sub-tabs
-import ResourcesHub from './admin/ResourcesHub'   // hosts Resource Library / Calculator Settings
+import CalendarHub, { CALENDAR_KEYS } from './admin/CalendarHub'   // Calendar / Bookings / Availability
+import ClientsHub, { CLIENTS_KEYS } from './admin/ClientsHub'      // Roster / Forms
+import MessagesHub from './admin/MessagesHub'                       // Inbox / Newsletters
+import ContentHub, { CONTENT_KEYS } from './admin/ContentHub'      // Waiting on you / Blog / Meets / Testimonials / Resources
+import StoreHub, { STORE_KEYS } from './admin/StoreHub'            // Catalog / Sales
+import InsightsPanel from './admin/InsightsPanel'                   // Reports / Analytics / Custom / Marketing / Announcements
+import SettingsPanel, { SETTINGS_KEYS } from './admin/SettingsPanel'
 import { useRequirePortalAccess } from '../lib/useGuard'
 import { usePermissions } from '../lib/usePermissions'
 import { useAuth } from '../context/AuthContext'
 import { useUnreadCount } from '../lib/useUnreadCount'
 
-// Marketing, Analytics and Newsletter are no longer tabs of their own: the
-// first two are Insights sub-tabs and the newsletter sits beside the inbox
-// under Messages. An old ?tab=marketing bookmark is not a valid tab any more,
-// so useUrlTab drops it back to Clients rather than showing an empty shell.
-//
-// Set Availability went the same way: it is a Settings sub-tab now, at
-// ?tab=settings#availability, sitting with the Scheduling and Services setup it
-// belongs with rather than holding a rail slot for two hosted components. An old
-// ?tab=availability bookmark falls back to Clients exactly like ?tab=marketing.
-type Tab =
-  | 'calendar' | 'crm' | 'bookings' | 'messages' | 'timeclock' | 'forms'
-  | 'approvals' | 'blog' | 'meets' | 'testimonials' | 'resources'
-  | 'catalog' | 'sales'
-  | 'insights'
-  | 'invitations' | 'settings'
+/**
+ * The master portal: seven rail entries, each a hub.
+ *
+ * It used to be sixteen entries in five labelled groups, plus ten Settings
+ * sub-tabs. The groups are gone because seven entries do not need them, and
+ * the screens that were separate entries now sit as sub-tabs inside the entry
+ * they belong to (see components/dashboard/HubTabs.tsx for the pattern and
+ * the reasoning about `?view=`). Old `?tab=` bookmarks still open the right
+ * screen: `migrateLegacyUrl` below rewrites them once, on load.
+ */
+type Tab = 'calendar' | 'clients' | 'messages' | 'content' | 'store' | 'insights' | 'settings'
 
-const TABS: readonly Tab[] = [
-  'calendar', 'crm', 'bookings', 'messages', 'timeclock', 'forms',
-  'approvals', 'blog', 'meets', 'testimonials', 'resources',
-  'catalog', 'sales',
-  'insights',
-  'invitations', 'settings',
-]
+const TABS: readonly Tab[] = ['calendar', 'clients', 'messages', 'content', 'store', 'insights', 'settings']
 
 const TITLES: Record<Tab, string> = {
-  calendar: 'Calendar', crm: 'Clients', bookings: 'Bookings',
-  messages: 'Messages', timeclock: 'Time Clock', forms: 'Forms',
-  approvals: 'Waiting on you', blog: 'Blog',
-  meets: 'Meet Listings', testimonials: 'Testimonials',
-  resources: 'Resources & Tools',
-  catalog: 'Catalog', sales: 'Sales',
+  calendar: 'Calendar',
+  clients:  'Clients',
+  messages: 'Messages',
+  content:  'Content',
+  store:    'Store',
   insights: 'Insights',
-  invitations: 'Invitations', settings: 'Settings',
+  settings: 'Settings',
 }
 
 /**
- * What each tab needs. ANY of the listed keys is enough — a tab is a surface,
- * and several of them serve two jobs that were granted separately (Catalog is
- * products, categories and stock; Sales is orders, expenses and the takings).
+ * What each entry needs. ANY of the listed keys is enough, and each hub
+ * exports the union of its own screens' keys so this list cannot drift from
+ * what the hub actually shows.
  *
- * An EMPTY list means "no key of its own": Messages is the staff inbox, and
- * anybody who cleared the portal guard at all belongs in it. `invitations` is
- * the one entry with no key at all — issuing a staff invitation is how an
- * account becomes staff, so it stays where 012 put it, with the admin.
+ * Messages has NO key of its own: it is the staff inbox, and anybody who
+ * cleared the portal guard at all belongs in it.
  *
  * THIS IS SIGNAGE. Every panel behind these reads through RLS; the list decides
  * which rail entries render, never what a request returns. A key that appears
  * here and is not yet adopted by a policy (016 says a permission is inert until
- * one is) hides a tab and grants nothing.
+ * one is) hides an entry and grants nothing.
  */
 const TAB_KEYS: Record<Tab, readonly string[]> = {
-  calendar:     ['view_all_calendars', 'manage_bookings_all'],
-  crm:          ['manage_leads'],
-  bookings:     ['manage_bookings_all'],
-  messages:     [],
-  timeclock:    ['view_timeclock_all'],
-  forms:        ['manage_forms', 'view_form_submissions'],
-  // The approvals queue is mostly pending_content, but ApprovalsPanel also
-  // surfaces the testimonial queue, so a moderator-only holder gets the tab.
-  approvals:    ['view_blog', 'manage_blog', 'moderate_testimonials'],
-  blog:         ['view_blog', 'manage_blog'],
-  meets:        ['manage_content'],
-  testimonials: ['moderate_testimonials'],
-  resources:    ['manage_resource_library', 'manage_calculators'],
-  catalog:      ['view_store', 'manage_products', 'manage_categories', 'manage_inventory'],
-  sales:        ['view_store', 'view_sales', 'manage_orders', 'manage_expenses'],
-  insights:     ['view_analytics', 'view_marketing', 'send_marketing', 'manage_announcements'],
-  invitations:  [],
-  // `manage_staff` is still here because Users and Set Availability are both
-  // Settings sub-tabs, so it is still a key that opens this tab.
-  settings: [
-    'manage_site_settings', 'manage_scheduling', 'manage_services', 'manage_waitlist',
-    'manage_notifications', 'manage_legal', 'manage_staff', 'manage_permissions',
-  ],
+  calendar: CALENDAR_KEYS,
+  clients:  CLIENTS_KEYS,
+  messages: [],
+  content:  CONTENT_KEYS,
+  store:    STORE_KEYS,
+  insights: ['view_analytics', 'view_marketing', 'send_marketing', 'manage_announcements'],
+  settings: SETTINGS_KEYS,
 }
 
-/** Admin-only however the roster is configured. See TAB_KEYS. */
-const ADMIN_ONLY_TABS: readonly Tab[] = ['invitations']
-
 /**
- * Every key that opens the front door. A coach holding none of these has no tab
- * to land on, so the portal is an empty shell and the guard sends them home.
- * Derived rather than listed so a tab added above cannot be unreachable.
+ * Every key that opens the front door. A coach holding none of these has no
+ * entry to land on, so the portal is an empty shell and the guard sends them
+ * home. Derived rather than listed so an entry added above cannot be
+ * unreachable.
  */
 const PORTAL_KEYS: readonly string[] = [...new Set(Object.values(TAB_KEYS).flat())]
 
-// The sidebar groups mirror the reference studio's information architecture:
-// the day's work up top, then content to review, the merch store, the
-// grow/reporting surfaces, and setup last. Sub-tabbed areas (Messages, Catalog,
-// Sales, Insights, Settings) are ONE entry each — the panel behind it hosts its
-// own sub-navigation, so Users/Permissions live inside Settings and
-// Categories/Inventory inside Catalog rather than crowding the rail. Grow is a
-// single entry for the same reason: every reporting surface is an Insights
-// sub-tab now.
-const NAV_GROUPS: { label: string; tabs: Tab[] }[] = [
-  { label: 'Business', tabs: ['calendar', 'crm', 'bookings', 'messages', 'timeclock', 'forms'] },
-  { label: 'Content',  tabs: ['approvals', 'blog', 'meets', 'testimonials', 'resources'] },
-  { label: 'Store',    tabs: ['catalog', 'sales'] },
-  { label: 'Grow',     tabs: ['insights'] },
-  { label: 'Setup',    tabs: ['invitations', 'settings'] },
-]
+/**
+ * Where the old sixteen tabs went. A bookmark, a link in an email, or a
+ * browser's autocomplete may still carry any of them. Each is rewritten with
+ * replaceState before the tab hook first reads the URL, so Back does not land
+ * on a tab that no longer exists.
+ */
+const LEGACY: Record<string, { tab: Tab; view?: string; hash?: string }> = {
+  crm:          { tab: 'clients' },
+  bookings:     { tab: 'calendar', view: 'bookings' },
+  timeclock:    { tab: 'calendar' },
+  forms:        { tab: 'clients',  view: 'forms' },
+  approvals:    { tab: 'content',  view: 'approvals' },
+  blog:         { tab: 'content',  view: 'blog' },
+  meets:        { tab: 'content',  view: 'meets' },
+  testimonials: { tab: 'content',  view: 'testimonials' },
+  resources:    { tab: 'content',  view: 'resources' },
+  catalog:      { tab: 'store',    view: 'catalog' },
+  sales:        { tab: 'store',    view: 'sales' },
+  invitations:  { tab: 'settings', view: 'invitations', hash: 'team' },
+  // Older still: entries retired before today, which useUrlTab used to drop
+  // back to Clients. Cheap to send to the right place instead.
+  availability: { tab: 'calendar', view: 'availability' },
+  users:        { tab: 'settings', view: 'users', hash: 'team' },
+  marketing:    { tab: 'insights' },
+  analytics:    { tab: 'insights' },
+  newsletter:   { tab: 'messages', hash: 'newsletters' },
+}
 
-function Nav({ tab, groups, counts, unread, onSelect, onSignOut, signOutLabel }: {
+function migrateLegacyUrl(): void {
+  const url = new URL(window.location.href)
+  const t = url.searchParams.get('tab') ?? ''
+  const hash = url.hash.replace(/^#/, '')
+
+  let target = LEGACY[t]
+  // Two Settings sub-tabs moved as well.
+  if (!target && t === 'settings' && hash === 'availability') target = { tab: 'calendar', view: 'availability', hash: '' }
+  if (!target && t === 'settings' && hash === 'users')        target = { tab: 'settings', view: 'users', hash: 'team' }
+  if (!target) return
+
+  url.searchParams.set('tab', target.tab)
+  if (target.view) url.searchParams.set('view', target.view)
+  else url.searchParams.delete('view')
+  if (target.hash !== undefined) url.hash = target.hash
+  window.history.replaceState({}, '', url)
+}
+
+function Nav({ tab, tabs, counts, unread, onSelect, onSignOut, signOutLabel }: {
   tab: Tab
   /** Already filtered to what this person may open. */
-  groups: { label: string; tabs: Tab[] }[]
+  tabs: Tab[]
   counts: PendingCounts
   unread: number
   onSelect: (t: Tab) => void
@@ -144,28 +133,25 @@ function Nav({ tab, groups, counts, unread, onSelect, onSignOut, signOutLabel }:
 }) {
   return (
     <>
-      {groups.map(group => (
-        <div key={group.label}>
-          <p className="dash-group-label">{group.label}</p>
-          {group.tabs.map(t => (
-            <button
-              key={t}
-              className="dash-navitem"
-              data-active={tab === t}
-              aria-current={tab === t ? 'page' : undefined}
-              onClick={() => onSelect(t)}
-            >
-              {TITLES[t]}
-              {t === 'approvals' && counts.total > 0 && (
-                <span className="dash-badge">{counts.total}</span>
-              )}
-              {t === 'messages' && unread > 0 && (
-                <span className="dash-badge">{unread}</span>
-              )}
-            </button>
-          ))}
-        </div>
-      ))}
+      <div>
+        {tabs.map(t => (
+          <button
+            key={t}
+            className="dash-navitem"
+            data-active={tab === t}
+            aria-current={tab === t ? 'page' : undefined}
+            onClick={() => onSelect(t)}
+          >
+            {TITLES[t]}
+            {t === 'content' && counts.total > 0 && (
+              <span className="dash-badge">{counts.total}</span>
+            )}
+            {t === 'messages' && unread > 0 && (
+              <span className="dash-badge">{unread}</span>
+            )}
+          </button>
+        ))}
+      </div>
       {onSignOut && (
         <div style={{ marginTop: 'auto', paddingTop: '1rem', borderTop: '1px solid var(--surface)' }}>
           <button className="dash-navitem" onClick={onSignOut}>{signOutLabel}</button>
@@ -176,9 +162,14 @@ function Nav({ tab, groups, counts, unread, onSelect, onSignOut, signOutLabel }:
 }
 
 export default function AdminPortal() {
+  // Before useUrlTab reads the URL, and only once per mount.
+  useState(() => { migrateLegacyUrl(); return true })
+
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useUrlTab(TABS, 'crm')
+  // Clients is the landing, as it was before the hubs: a bare /admin bookmark
+  // keeps opening the roster.
+  const [tab, setTab] = useUrlTab(TABS, 'clients')
   const [isDemo, setIsDemo] = useState(demoParamActive)
   const [counts, setCounts] = useState<PendingCounts>(ZERO_PENDING)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -204,31 +195,21 @@ export default function AdminPortal() {
   // to Messages and the fallback below rewrites their ?tab= before the true set
   // lands. AuthContext's `loading` is documented as "true until the first
   // profile fetch settles", and `permissions.settled` is the authoritative-set
-  // flag — `ready` would flip on the role-default first paint, and a head
-  // coach's ?tab= bookmark would be rewritten on a set that is missing the very
-  // override that makes the bookmark valid.
+  // flag.
   const { loading: authLoading } = useAuth()
   const settled = isDemo || (!authLoading && permissions.settled)
 
-  // A tab is visible when the person could do something on it. The rail is
+  // An entry is visible when the person could do something on it. The rail is
   // recomputed as the authoritative set lands: usePermissions paints the role
   // default first, so an entry can appear a beat late, which is the direction
   // that hook was written to fail in.
   const visible = useMemo<Tab[]>(
     () => TABS.filter(t => {
       if (fullAccess) return true
-      if (ADMIN_ONLY_TABS.includes(t)) return false
       const keys = TAB_KEYS[t]
       return keys.length === 0 || keys.some(k => can(k))
     }),
     [can, fullAccess]
-  )
-
-  const groups = useMemo(
-    () => NAV_GROUPS
-      .map(g => ({ label: g.label, tabs: g.tabs.filter(t => visible.includes(t)) }))
-      .filter(g => g.tabs.length > 0),
-    [visible]
   )
 
   useEffect(() => {
@@ -244,26 +225,23 @@ export default function AdminPortal() {
 
   // A signed-in athlete reaching /admin is sent where they belong. RLS already
   // returns them nothing here; this is what turns that into a sentence rather
-  // than a dozen empty panels.
-  //
-  // A COACH IS NO LONGER TURNED AWAY ON SIGHT. useRequireRole with no coachSlug
-  // resolves to `isAdmin`, which meant the head coach — a coach granted
-  // manage_permissions plus some areas — was redirected off the one screen
-  // those grants exist for. Entry is now the union of the tab keys.
+  // than a dozen empty panels. A coach is not turned away on sight: entry is
+  // the union of the tab keys, so a coach granted one area gets that area.
   useRequirePortalAccess({ skip: isDemo, permissions, keys: PORTAL_KEYS })
 
-  // useUrlTab defaults to 'crm', which needs manage_leads. Somebody who was let
-  // in on view_blog alone would land on a tab that is not in their rail, so the
-  // first visible one takes over. Also covers a stale ?tab= bookmark from
-  // before a permission was revoked.
+  // useUrlTab defaults to Clients, which needs manage_leads. Somebody who was
+  // let in on view_blog alone would land on an entry that is not in their
+  // rail, so the first visible one takes over. Also covers a stale ?tab=
+  // bookmark from before a permission was revoked. Replaced, not pushed: a
+  // pushed correction is a Back button that returns to the bad URL.
   useEffect(() => {
     if (!settled) return
-    if (visible.length > 0 && !visible.includes(tab)) setTab(visible[0])
+    if (visible.length > 0 && !visible.includes(tab)) setTab(visible[0], { replace: true })
   }, [settled, visible, tab, setTab])
 
   // Refetched on every tab change so approving/rejecting inside a panel is
   // reflected in the badge as soon as the owner navigates anywhere. Keyed on
-  // the user id, not the session object — supabase mints a new session object
+  // the user id, not the session object: supabase mints a new session object
   // on every token refresh and each would refire both fetches.
   const userId = session?.user.id ?? null
   useEffect(() => {
@@ -290,7 +268,7 @@ export default function AdminPortal() {
     }
   }, [sheetOpen])
 
-  const enterDemo = () => { setDemoParam(true); setIsDemo(true) }
+  const enterDemo = DEMO_ENABLED ? () => { setDemoParam(true); setIsDemo(true) } : undefined
 
   const signOut = async () => {
     if (isDemo) { setDemoParam(false); setIsDemo(false); return }
@@ -309,13 +287,20 @@ export default function AdminPortal() {
   if (!session && !isDemo) return <AdminLogin onDemo={enterDemo} />
 
   // The rail is drawn FROM the permission set, so painting the shell before the
-  // set is known shows a person tabs that are about to disappear and lands them
-  // on one of them. One more beat on the screen they were already looking at.
+  // set is known shows a person entries that are about to disappear and lands
+  // them on one of them. One more beat on the screen they were already looking at.
   if (!settled) return waiting
 
   const signOutLabel = isDemo ? 'Exit Demo' : 'Sign Out'
 
-  const selectTab = (t: Tab) => { setTab(t); setSheetOpen(false) }
+  // Changing entry drops the previous one's `?view=` and `#hash` in the SAME
+  // history entry as the new tab: Content's "blog" view and Messages'
+  // "#newsletters" are that entry's business, and a fresh entry opens on its
+  // own default. One push, so Back returns to exactly the screen that was left.
+  const selectTab = (t: Tab) => {
+    setTab(t, { strip: ['view'], clearHash: true })
+    setSheetOpen(false)
+  }
 
   return (
     <div className="dash-shell">
@@ -350,7 +335,7 @@ export default function AdminPortal() {
         <>
           <div className="dash-sheet-backdrop" onClick={() => setSheetOpen(false)} />
           <nav className="dash-sheet" aria-label="Admin navigation">
-            <Nav tab={tab} groups={groups} counts={counts} unread={unread} onSelect={selectTab} onSignOut={signOut} signOutLabel={signOutLabel} />
+            <Nav tab={tab} tabs={visible} counts={counts} unread={unread} onSelect={selectTab} onSignOut={signOut} signOutLabel={signOutLabel} />
           </nav>
         </>
       )}
@@ -358,7 +343,7 @@ export default function AdminPortal() {
       <div className="dash-layout">
         {!isMobile && (
           <nav className="dash-sidebar" aria-label="Admin navigation">
-            <Nav tab={tab} groups={groups} counts={counts} unread={unread} onSelect={selectTab} />
+            <Nav tab={tab} tabs={visible} counts={counts} unread={unread} onSelect={selectTab} />
           </nav>
         )}
 
@@ -369,22 +354,13 @@ export default function AdminPortal() {
             </h1>
           </div>
 
-          {tab === 'calendar'     && <CalendarPanel isDemo={isDemo} />}
-          {tab === 'crm'          && <CRMPanel isDemo={isDemo} />}
-          {tab === 'bookings'     && <BookingsPanel isDemo={isDemo} />}
-          {tab === 'messages'     && <MessagesHub isDemo={isDemo} />}
-          {tab === 'timeclock'    && <TimeClockPanel isDemo={isDemo} />}
-          {tab === 'forms'        && <FormsPanel isDemo={isDemo} />}
-          {tab === 'approvals'    && <ApprovalsPanel isDemo={isDemo} />}
-          {tab === 'invitations'  && <InvitationsPanel isDemo={isDemo} />}
-          {tab === 'blog'         && <BlogWorkspace isDemo={isDemo} />}
-          {tab === 'meets'        && <MeetsPanel isDemo={isDemo} />}
-          {tab === 'testimonials' && <TestimonialsPanel isDemo={isDemo} />}
-          {tab === 'resources'    && <ResourcesHub isDemo={isDemo} />}
-          {tab === 'catalog'      && <CatalogPanel isDemo={isDemo} />}
-          {tab === 'sales'        && <SalesPanel isDemo={isDemo} />}
-          {tab === 'insights'     && <InsightsPanel isDemo={isDemo} />}
-          {tab === 'settings'     && <SettingsPanel isDemo={isDemo} />}
+          {tab === 'calendar' && <CalendarHub isDemo={isDemo} />}
+          {tab === 'clients'  && <ClientsHub isDemo={isDemo} />}
+          {tab === 'messages' && <MessagesHub isDemo={isDemo} />}
+          {tab === 'content'  && <ContentHub isDemo={isDemo} counts={counts} />}
+          {tab === 'store'    && <StoreHub isDemo={isDemo} />}
+          {tab === 'insights' && <InsightsPanel isDemo={isDemo} />}
+          {tab === 'settings' && <SettingsPanel isDemo={isDemo} />}
         </main>
       </div>
     </div>

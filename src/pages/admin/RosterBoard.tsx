@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { usePermissions } from '../../lib/usePermissions'
 import { useMediaQuery, MOBILE_QUERY } from '../../lib/dashboard'
@@ -32,6 +32,11 @@ import {
   planMove,
 } from '../../lib/rosterBoard'
 import type { BoardCard, BoardColumn, DragPayload } from '../../lib/rosterBoard'
+import { fetchClientAccess } from '../../lib/coachAddedClientsApi'
+import { patchClientAccess } from '../../lib/coachAddedClients'
+import type { ClientAccessRow } from '../../lib/coachAddedClients'
+import AddClientForm from '../coach-admin/AddClientForm'
+import ClientAccessControls from '../coach-admin/ClientAccessControls'
 
 /**
  * The roster, as a board: one column per coach, one card per athlete, and a
@@ -148,6 +153,23 @@ export default function RosterBoard({ isDemo = false }: { isDemo?: boolean }) {
   const [phaseDraft, setPhaseDraft] = useState<PhaseDraft | null>(null)
 
   const [dragging, setDragging] = useState<DragPayload | null>(null)
+
+  // Not invited yet / Invite sent / Signed in, per athlete (052). null is an
+  // outage, and the cards then say so rather than draw a wrong badge. The map
+  // holds only athletes the server lets THIS viewer see, so a card with no row
+  // belongs to another coach and gets no badge and no Send invite.
+  const [access, setAccess] = useState<Map<string, ClientAccessRow> | null>(new Map())
+  const [adding, setAdding] = useState(false)
+  const mayAddClient = isDemo || isAdmin || can('manage_athletes')
+
+  // The form replaces the Add client button while open; closing it (saved or
+  // cancelled) puts focus back on the button it came from.
+  const addRef = useRef<HTMLButtonElement>(null)
+  const returnToAdd = useRef(false)
+  useEffect(() => {
+    if (!adding && returnToAdd.current) { returnToAdd.current = false; addRef.current?.focus() }
+  }, [adding])
+  const closeAddForm = () => { returnToAdd.current = true; setAdding(false) }
   const [dragOver, setDragOver] = useState<string | null>(null)
 
   const load = useCallback(async () => {
@@ -167,6 +189,8 @@ export default function RosterBoard({ isDemo = false }: { isDemo?: boolean }) {
     } else {
       setOutage(false)
       setPeople(ppl); setAssignments(asg); setBlocks(blk)
+      const athleteIds = ppl.filter(p => p.role === 'athlete' && p.status === 'active').map(p => p.id)
+      setAccess(await fetchClientAccess(athleteIds, isDemo))
     }
     setLoading(false)
   }, [isDemo])
@@ -311,6 +335,7 @@ export default function RosterBoard({ isDemo = false }: { isDemo?: boolean }) {
     const phaseOpen = phaseDraft?.athleteId === id && phaseDraft.columnKey === column.key
     const mayPhase = canSetPhase(viewer, card.coachIds)
     const options = moveOptions(columns, column.key)
+    const accessRow = access?.get(id)
 
     return (
       <div
@@ -346,6 +371,19 @@ export default function RosterBoard({ isDemo = false }: { isDemo?: boolean }) {
             {who}
           </span>
         </div>
+
+        {access === null ? (
+          <p style={hintLine}>Sign-in status unavailable right now.</p>
+        ) : accessRow ? (
+          <ClientAccessControls
+            athleteId={id}
+            name={athlete.first_name || who}
+            email={athlete.email}
+            row={accessRow}
+            isDemo={isDemo}
+            onSent={patch => setAccess(prev => patchClientAccess(prev, id, patch))}
+          />
+        ) : null}
 
         {/* The phase chip is the control, when the viewer is allowed one. */}
         {mayPhase ? (
@@ -593,6 +631,15 @@ export default function RosterBoard({ isDemo = false }: { isDemo?: boolean }) {
             than one. A card sits in every column it belongs to.
           </p>
         </div>
+        {mayAddClient && !adding && (
+          <button
+            ref={addRef}
+            onClick={() => { setAdding(true); setNotice(null) }}
+            style={{ background: ACCENT, border: 'none', color: '#fff', fontSize: '.62rem', fontWeight: 900, letterSpacing: '.1em', textTransform: 'uppercase', padding: isMobile ? '.55rem .875rem' : '.4rem .875rem', borderRadius: '.25rem', cursor: 'pointer', fontFamily: 'inherit' }}
+          >
+            Add client
+          </button>
+        )}
         <button
           onClick={() => void load()}
           style={{ background: 'none', border: '1px solid var(--border)', color: 'var(--text-2)', fontSize: '.62rem', fontWeight: 700, letterSpacing: '.1em', textTransform: 'uppercase', padding: isMobile ? '.55rem .875rem' : '.35rem .875rem', borderRadius: '.25rem', cursor: 'pointer', fontFamily: 'inherit' }}
@@ -600,6 +647,26 @@ export default function RosterBoard({ isDemo = false }: { isDemo?: boolean }) {
           ↺ Refresh
         </button>
       </div>
+
+      {adding && !loading && !outage && (
+        <div style={{ marginBottom: '1.5rem' }}>
+          <AddClientForm
+            // An admin places the client with any coach. Anyone else adds for
+            // themselves, which is also all the server will accept from them.
+            coaches={columns
+              .filter(c => c.coachId !== null && (viewer.isAdmin || c.coachId === viewerId))
+              .map(c => ({ id: c.coachId as string, name: c.title }))}
+            defaultCoachId={viewer.isAdmin ? null : viewerId}
+            isDemo={isDemo}
+            onCancel={closeAddForm}
+            onAdded={res => {
+              closeAddForm()
+              setNotice(`${res.name} is on the roster with ${nameOfCoach(res.coachId)}. Their account is ready; send the invite from their card when they should sign in.`)
+              void load()
+            }}
+          />
+        </div>
+      )}
 
       {!loading && !outage && (
         <div style={{ display: 'flex', gap: isMobile ? '1.25rem 1.75rem' : '2.5rem', flexWrap: 'wrap', marginBottom: '1.5rem' }}>

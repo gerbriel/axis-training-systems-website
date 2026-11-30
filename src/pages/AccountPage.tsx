@@ -6,7 +6,6 @@ import { fmtDateInZone, fmtTimeInZone, tzLabel, fmtDuration, browserTimeZone } f
 import { homeFor } from '../lib/authRoute'
 import { COACHES } from '../data/coaches'
 import { href, messagesHref } from '../utils/nav'
-import TimeClock from '../components/TimeClock'
 import { safeUrl } from '../utils/sanitize'
 import { useUnreadCount } from '../lib/useUnreadCount'
 
@@ -190,11 +189,6 @@ export default function AccountPage() {
         <p style={{ color: 'var(--text-3)', fontSize: '.9rem', marginBottom: '2rem' }}>
           {profile?.email}
         </p>
-
-        {/* Gym check-in. The widget derives the athlete variant from the session. */}
-        <div style={{ marginBottom: '2.5rem' }}>
-          <TimeClock />
-        </div>
 
         {loading ? (
           <p style={{ color: 'var(--text-3)', fontSize: '.75rem', letterSpacing: '.15em', textTransform: 'uppercase' }}>Loading…</p>

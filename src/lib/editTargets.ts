@@ -97,7 +97,7 @@ const TARGETS: RecordTargetDef[] = [
     label: 'Blog post',
     permission: 'manage_blog',
     actions: ['edit', 'create', 'delete'],
-    adminHref: () => `${adminHref()}?tab=blog`,
+    adminHref: () => `${adminHref()}?tab=content&view=blog`,
   },
 
   /**
@@ -127,7 +127,7 @@ const TARGETS: RecordTargetDef[] = [
     label: 'Coach profile',
     permission: 'manage_staff',
     actions: ['edit'],
-    adminHref: () => `${adminHref()}?tab=settings#availability`,
+    adminHref: () => `${adminHref()}?tab=calendar&view=availability`,
   },
 
   /**
@@ -160,7 +160,7 @@ const TARGETS: RecordTargetDef[] = [
     label: 'Testimonial',
     permission: 'moderate_testimonials',
     actions: [],
-    adminHref: () => `${adminHref()}?tab=testimonials`,
+    adminHref: () => `${adminHref()}?tab=content&view=testimonials`,
   },
 
   /**
@@ -184,7 +184,7 @@ const TARGETS: RecordTargetDef[] = [
     label: 'Meet listing',
     permission: 'manage_content',
     actions: [],
-    adminHref: () => `${adminHref()}?tab=meets`,
+    adminHref: () => `${adminHref()}?tab=content&view=meets`,
   },
 
   /**
@@ -206,7 +206,7 @@ const TARGETS: RecordTargetDef[] = [
     label: 'Free resource',
     permission: 'manage_resource_library',
     actions: [],
-    adminHref: () => `${adminHref()}?tab=resources#library`,
+    adminHref: () => `${adminHref()}?tab=content&view=resources#library`,
   },
 
   /**
@@ -223,7 +223,7 @@ const TARGETS: RecordTargetDef[] = [
     label: 'Calculator numbers',
     permission: 'manage_calculators',
     actions: [],
-    adminHref: () => `${adminHref()}?tab=resources#calculators`,
+    adminHref: () => `${adminHref()}?tab=content&view=resources#calculators`,
   },
 
   /**

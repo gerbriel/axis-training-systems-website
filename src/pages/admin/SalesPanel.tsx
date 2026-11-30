@@ -1,15 +1,20 @@
 import { useState, useEffect, useCallback } from 'react'
+import { useHashSubTab } from '../../lib/useHashSubTab'
 import { fetchSales, money } from '../../lib/store'
 import type { SalesSummary } from '../../lib/store'
 import { usePermissions } from '../../lib/usePermissions'
 import OrdersPanel from './OrdersPanel'
 import ExpensesPanel from './ExpensesPanel'
+import BillingPanel from './BillingPanel'
 
 const ACCENT = '#272C84'
 
-type Sub = 'overview' | 'orders' | 'expenses'
+type Sub = 'overview' | 'clients' | 'orders' | 'expenses'
 
-const SUB_LABELS: Record<Sub, string> = { overview: 'Overview', orders: 'Orders', expenses: 'Expenses' }
+const SUB_LABELS: Record<Sub, string> = { overview: 'Overview', clients: 'Clients', orders: 'Orders', expenses: 'Expenses' }
+
+/** Module-level, as useHashSubTab asks. */
+const SUB_KEYS: readonly Sub[] = ['overview', 'clients', 'orders', 'expenses']
 
 const daysAgoISO = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString().slice(0, 10)
 
@@ -20,7 +25,7 @@ const daysAgoISO = (d: number) => new Date(Date.now() - d * 86_400_000).toISOStr
  * top-level nav items instead.
  */
 export default function SalesPanel({ isDemo = false }: { isDemo?: boolean }) {
-  const { can } = usePermissions()
+  const { can, settled } = usePermissions()
   // `view_store` (040) is the read across the whole shop, so it opens the three
   // sub-tabs that were previously reachable only through a manage key or
   // `view_sales`. What each panel then LETS a person do is still its own
@@ -30,19 +35,28 @@ export default function SalesPanel({ isDemo = false }: { isDemo?: boolean }) {
   const canSales    = full || can('view_store') || can('view_sales') || can('manage_orders')
   const canOrders   = full || can('view_store') || can('manage_orders') || can('view_sales')
   const canExpenses = full || can('view_store') || can('manage_expenses')
+  // Client billing (053) is its own pair of keys, both admin-only to grant, and
+  // deliberately NOT opened by view_store: the shop's numbers and what each
+  // client pays are different things to hand somebody.
+  const canBillingManage = full || can('manage_billing')
+  const canBilling       = canBillingManage || can('view_billing')
 
   const available = ([
     canSales    ? 'overview' : null,
+    canBilling  ? 'clients'  : null,
     canOrders   ? 'orders'   : null,
     canExpenses ? 'expenses' : null,
   ].filter(Boolean) as Sub[])
 
-  const [sub, setSub] = useState<Sub>('overview')
+  const [sub, setSub] = useHashSubTab(SUB_KEYS, 'overview')
 
   // Keep the active sub-tab pointed at something the person may actually see.
+  // Waits for `settled`: the sub-tab now lives in the URL hash, and correcting
+  // it against a half-resolved permission set would overwrite a #clients
+  // bookmark before the per-person view_billing grant had arrived.
   useEffect(() => {
-    if (available.length > 0 && !available.includes(sub)) setSub(available[0])
-  }, [available, sub])
+    if (settled && available.length > 0 && !available.includes(sub)) setSub(available[0], { replace: true })
+  }, [available, sub, settled, setSub])
 
   return (
     <>
@@ -64,6 +78,7 @@ export default function SalesPanel({ isDemo = false }: { isDemo?: boolean }) {
       </div>
 
       {sub === 'overview'  && canSales    && <Overview isDemo={isDemo} />}
+      {sub === 'clients'   && canBilling  && <BillingPanel isDemo={isDemo} canManage={canBillingManage} />}
       {sub === 'orders'    && canOrders   && <OrdersPanel isDemo={isDemo} />}
       {sub === 'expenses'  && canExpenses && <ExpensesPanel isDemo={isDemo} />}
 

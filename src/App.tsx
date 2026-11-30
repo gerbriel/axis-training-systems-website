@@ -28,11 +28,11 @@ import AccountPage from './pages/AccountPage'
 import MessagesPage from './pages/MessagesPage'
 import SignInPage from './pages/auth/SignInPage'
 import InvitePage from './pages/auth/InvitePage'
+import ClientWelcomePage from './pages/auth/ClientWelcomePage'
 import PendingPage from './pages/auth/PendingPage'
 import AuthCallbackPage from './pages/auth/AuthCallbackPage'
 import ToolPage from './pages/ToolPage'
-import { AuthProvider, useAuth } from './context/AuthContext'
-import { fetchSiteFlag } from './lib/siteSettings'
+import { AuthProvider } from './context/AuthContext'
 import { trackPageview } from './lib/analytics'
 import { href } from './utils/nav'
 
@@ -108,46 +108,6 @@ function ThemeToggle() {
   )
 }
 
-// ── Demo widget ────────────────────────────────────────────────────────────
-function DemoWidget() {
-  const [hovered, setHovered] = useState(false)
-  const { isAdmin } = useAuth()
-
-  // Off for the public by default; an admin turns it on in Settings. The admin
-  // themselves always sees it, so hiding it from visitors never hides it from
-  // the person who controls the switch. Starts hidden and appears only once the
-  // flag resolves true — no flash of a demo button on a live marketing page.
-  const [enabled, setEnabled] = useState(false)
-  useEffect(() => {
-    let live = true
-    fetchSiteFlag('demo_enabled').then(v => { if (live) setEnabled(v) })
-    return () => { live = false }
-  }, [])
-
-  if (!enabled && !isAdmin) return null
-
-  return (
-    <a
-      href={href('/admin?demo=1')}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        position: 'fixed', bottom: '1.5rem', right: '1.5rem', zIndex: 9999,
-        display: 'flex', alignItems: 'center', gap: '.5rem',
-        background: hovered ? '#1a1a1a' : '#0a0a0a',
-        border: '1px solid rgba(39,44,132,.35)',
-        borderRadius: '.4rem', padding: '.55rem 1rem',
-        textDecoration: 'none', transition: 'background .15s, border-color .15s',
-        boxShadow: '0 4px 20px rgba(0,0,0,.6)',
-        ...(hovered ? { borderColor: 'rgba(39,44,132,.65)' } : {}),
-      }}
-    >
-      <span style={{ fontSize: '.7rem', color: 'rgba(39,44,132,.8)', fontWeight: 900, letterSpacing: '.08em' }}>▶</span>
-      <span style={{ color: '#ffffff', fontSize: '.65rem', fontWeight: 900, letterSpacing: '.15em', textTransform: 'uppercase' }}>View Demo</span>
-    </a>
-  )
-}
-
 // ── Routing ────────────────────────────────────────────────────────────────
 const base = ((import.meta as any).env?.BASE_URL ?? '/').replace(/\/$/, '')
 const rawPath = window.location.pathname
@@ -179,6 +139,8 @@ function getRoute() {
   // than passed through as whatever happened to be in the path.
   const inviteMatch = path.match(/^\/invite\/([A-Za-z0-9_-]{16,400})$/)
   if (inviteMatch) return { type: 'invite', token: inviteMatch[1] }
+  const welcomeMatch = path.match(/^\/welcome\/([A-Za-z0-9_-]{16,400})$/)
+  if (welcomeMatch) return { type: 'welcome', token: welcomeMatch[1] }
   const coachAdminMatch = path.match(/^\/admin\/([^/]+)/)
   if (coachAdminMatch) return { type: 'coach-admin', slug: coachAdminMatch[1] }
   if (path === '/admin' || path.startsWith('/admin/')) return { type: 'admin' }
@@ -221,6 +183,7 @@ function AppContent() {
   if (route.type === 'account') return <AccountPage />
   if (route.type === 'messages') return <MessagesPage />
   if (route.type === 'invite') return <InvitePage token={route.token!} />
+  if (route.type === 'welcome') return <ClientWelcomePage token={route.token!} />
   if (route.type === 'coach-admin') return <CoachAdmin slug={route.slug!} />
   if (route.type === 'admin') return <AdminPortal />
   if (route.type === 'coach') return <CoachPage slug={route.slug!} />
@@ -273,7 +236,6 @@ function AppContent() {
       <UpcomingMeets />
       <Footer />
       {showPrivacy && <PrivacyPolicy onClose={() => setShowPrivacy(false)} />}
-      <DemoWidget />
     </div>
   )
 }

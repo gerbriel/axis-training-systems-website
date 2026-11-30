@@ -67,7 +67,6 @@ const STANDARD: { metric: MetricKey; chart: ChartKind; wide?: boolean }[] = [
   { metric: 'funnel',           chart: 'funnel' },
   { metric: 'leads',            chart: 'donut' },
   { metric: 'revenue',          chart: 'bar' },
-  { metric: 'coach_hours',      chart: 'bar' },
   { metric: 'form_submissions', chart: 'bar' },
 ]
 

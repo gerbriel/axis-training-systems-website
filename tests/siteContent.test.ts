@@ -453,10 +453,10 @@ test('the heavy targets deep link at the sub-tab the portal actually uses', () =
   // ?tab= is useUrlTab (dashboard.ts:34) and the hash is useHashSubTab
   // (useHashSubTab.ts:17). An unrecognised value of either falls back rather
   // than erroring, so these going stale is a soft landing, not a crash.
-  assert.equal(recordTarget('resource')?.adminHref(), '/admin?tab=resources#library')
-  assert.equal(recordTarget('calculator')?.adminHref(), '/admin?tab=resources#calculators')
+  assert.equal(recordTarget('resource')?.adminHref(), '/admin?tab=content&view=resources#library')
+  assert.equal(recordTarget('calculator')?.adminHref(), '/admin?tab=content&view=resources#calculators')
   assert.equal(recordTarget('service')?.adminHref(), '/admin?tab=settings#services')
-  assert.equal(recordTarget('coachProfile')?.adminHref(), '/admin?tab=settings#availability')
+  assert.equal(recordTarget('coachProfile')?.adminHref(), '/admin?tab=calendar&view=availability')
   assert.equal(recordTarget('announcement')?.adminHref(), '/admin?tab=insights#announcements')
 })
 

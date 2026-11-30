@@ -3,127 +3,166 @@ import { usePermissions } from '../../lib/usePermissions'
 import { useHashSubTab } from '../../lib/useHashSubTab'
 import AdminSettings from './AdminSettings'
 import UserManagementPanel from './UserManagementPanel'
+import InvitationsPanel from './InvitationsPanel'
 import SchedulingPanel from './settings/SchedulingPanel'
 import ServicesPanel from './settings/ServicesPanel'
-import AvailabilityPanel from './settings/AvailabilityPanel'
 import WaitlistRulesPanel from './settings/WaitlistRulesPanel'
 import ClientNotificationsPanel from './settings/ClientNotificationsPanel'
 import TeamPanel from './settings/TeamPanel'
 import ImportExportPanel from './settings/ImportExportPanel'
 import LegalPanel from './settings/LegalPanel'
+import { HubTabs, HubEmpty, useHubView, type HubView } from '../../components/dashboard/HubTabs'
 
 /**
- * Settings, and its sub-tabs.
+ * Settings, in three short sections.
  *
- * The nine setting areas the wave-1 build produced are individual panels; this
- * is the one place they hang together, mirroring the Settings section of the
- * reference studio's sidebar. "General" is the pre-existing AdminSettings
- * (coach email routing, the demo switch, the content importer, the Resend key),
- * kept as-is; "Users" is the accounts/roles/permissions screen. Everything else
- * is a wave-1 sub-panel.
+ * Ten flat entries became eight in three groups (2026-11-29). Set Availability
+ * moved to the Calendar hub, where the hours are felt. Users & permissions and
+ * Invitations folded into Team & users: one entry for everything about who
+ * works here, with its own row of sub-tabs. The section labels are the same
+ * ones the rail used to carry, so a person who knew the old layout still finds
+ * Scheduling under Scheduling.
  *
- * A vertical rail rather than a top bar because there are a dozen entries — a
- * horizontal row of a dozen tabs wraps into an unreadable block on any normal
- * width, and the reference UI stacks them for the same reason.
- *
- * EACH ENTRY IS ITS OWN PERMISSION. 029 split business settings into seven keys
- * so an admin can delegate one area at a time, and this rail is where that
- * split becomes visible: a coach granted `manage_legal` and nothing else sees
- * Legal and no neighbours. The filter is SalesPanel's — build the available
- * list, keep the active entry inside it. Signage only; every panel behind these
- * reads and writes through its own RLS.
+ * EACH ENTRY IS ITS OWN PERMISSION. 029 split business settings into separate
+ * keys so an admin can delegate one area at a time, and this list is where
+ * that split becomes visible: a coach granted `manage_legal` and nothing else
+ * sees Legal and no neighbours. Signage only; every panel behind these reads
+ * and writes through its own RLS.
  *
  * THE ACTIVE ENTRY LIVES IN THE URL HASH, the same slot Messages and Insights
- * use, so `?tab=settings#availability` is a link somebody can be sent and a
- * refresh lands back where it left off. Commission is gone entirely: the rules
- * table was built ahead of anything that paid out against it and 049 drops it.
+ * use, so `?tab=settings#services` is a link somebody can be sent. Team & users
+ * keeps its own sub-tab in `?view=`, like every hub.
  */
 
 type SettingsTab =
-  | 'general' | 'scheduling' | 'services' | 'availability' | 'waitlist'
-  | 'notifications' | 'team' | 'users' | 'import' | 'legal'
+  | 'general' | 'team' | 'legal'
+  | 'scheduling' | 'services' | 'waitlist' | 'notifications'
+  | 'import'
 
-const TABS: { key: SettingsTab; label: string }[] = [
-  { key: 'general',       label: 'General' },
-  { key: 'scheduling',    label: 'Scheduling' },
-  { key: 'services',      label: 'Services' },
-  { key: 'availability',  label: 'Set Availability' },
-  { key: 'waitlist',      label: 'Waitlist rules' },
-  { key: 'notifications', label: 'Client notifications' },
-  { key: 'team',          label: 'Team' },
-  { key: 'users',         label: 'Users & permissions' },
-  { key: 'import',        label: 'Import & export' },
-  { key: 'legal',         label: 'Legal' },
+const SECTIONS: { label: string; tabs: { key: SettingsTab; label: string }[] }[] = [
+  { label: 'Business', tabs: [
+    { key: 'general', label: 'General' },
+    { key: 'team',    label: 'Team & users' },
+    { key: 'legal',   label: 'Legal' },
+  ] },
+  { label: 'Scheduling', tabs: [
+    { key: 'scheduling',    label: 'Booking rules' },
+    { key: 'services',      label: 'Services & pricing' },
+    { key: 'waitlist',      label: 'Waitlist' },
+    { key: 'notifications', label: 'Client notifications' },
+  ] },
+  { label: 'Data', tabs: [
+    { key: 'import', label: 'Import & export' },
+  ] },
 ]
 
-/**
- * The hash values, module-level so useHashSubTab does not rebuild its
- * hashchange listener on every render. Named apart from TAB_KEYS below, which
- * is the PERMISSION map and a different thing entirely.
- */
-const SUB_KEYS: readonly SettingsTab[] = TABS.map(t => t.key)
+const ALL_TABS = SECTIONS.flatMap(s => s.tabs)
+
+/** Module-level so useHashSubTab does not rebuild its listener every render. */
+const SUB_KEYS: readonly SettingsTab[] = ALL_TABS.map(t => t.key)
 
 /**
  * Which key opens which entry. ANY of them is enough.
  *
  * `general` and `import` are `manage_site_settings`, which 016 flags sensitive
  * and admin-only to GRANT: between them they hold coach routing, the Resend key
- * and the content importer, which is to say the machinery the other rules are
- * enforced with. `team` is deliberately empty — it is the roster read that
- * gives every other entry its context, so anybody who reached this screen at
- * all may look at it.
+ * and the content importer, the machinery the other rules are enforced with.
  *
- * `availability` is `manage_staff`, which is the key it carried when it was a
- * portal tab of its own. Setting a coach's hours and editing their public page
- * are both roster work.
+ * `team` opens for `manage_staff` or `manage_permissions`, and ALSO for anyone
+ * who holds any other settings key: the roster read inside it is the context
+ * every other entry needs. That second rule is applied below, not here.
  */
 const TAB_KEYS: Record<SettingsTab, readonly string[]> = {
   general:       ['manage_site_settings'],
+  team:          ['manage_staff', 'manage_permissions'],
+  legal:         ['manage_legal'],
   scheduling:    ['manage_scheduling'],
   services:      ['manage_services'],
-  availability:  ['manage_staff'],
   waitlist:      ['manage_waitlist'],
   notifications: ['manage_notifications'],
-  team:          [],
-  users:         ['manage_staff', 'manage_permissions'],
   import:        ['manage_site_settings'],
-  legal:         ['manage_legal'],
 }
 
-export default function SettingsPanel({ isDemo = false }: { isDemo?: boolean }) {
-  const { can } = usePermissions()
-  const fullAccess = isDemo || can('*')
+/** Every key that opens Settings at all. The rail entry's gate. */
+export const SETTINGS_KEYS: readonly string[] = [...new Set(Object.values(TAB_KEYS).flat())]
 
-  const available = useMemo(
-    () => TABS.filter(t => {
-      if (fullAccess) return true
-      const keys = TAB_KEYS[t.key]
-      // `team` (no key of its own) shows only once something else does, so an
-      // empty rail never renders as a single orphaned entry.
-      if (keys.length === 0) return TABS.some(o => TAB_KEYS[o.key].some(k => can(k)))
-      return keys.some(k => can(k))
-    }),
-    [can, fullAccess]
+// ── Team & users ─────────────────────────────────────────────────────────────
+
+type TeamView = 'team' | 'users' | 'invitations'
+
+const TEAM_VIEWS: readonly HubView<TeamView>[] = [
+  { key: 'team',        label: 'Team',                keys: [] },
+  { key: 'users',       label: 'Users & permissions', keys: ['manage_staff', 'manage_permissions'] },
+  // Issuing a staff invitation is how an account becomes staff, so it stays
+  // with the admin, where 012 put it. No key opens it.
+  { key: 'invitations', label: 'Invitations',         keys: [], adminOnly: true },
+]
+const TEAM_VIEW_KEYS: readonly TeamView[] = TEAM_VIEWS.map(v => v.key)
+
+function TeamHub({ isDemo }: { isDemo: boolean }) {
+  const { view, setView, available, open, settled } = useHubView(TEAM_VIEWS, TEAM_VIEW_KEYS, 'team', isDemo)
+  return (
+    <div>
+      <HubTabs label="Team sections" views={available} active={view} onSelect={setView} />
+      {open('team')        && <TeamPanel isDemo={isDemo} />}
+      {open('users')       && <UserManagementPanel isDemo={isDemo} />}
+      {open('invitations') && <InvitationsPanel isDemo={isDemo} />}
+      {available.length === 0 && <HubEmpty settled={settled}>You do not have access to the team screens.</HubEmpty>}
+    </div>
+  )
+}
+
+// ── Settings ─────────────────────────────────────────────────────────────────
+
+export default function SettingsPanel({ isDemo = false }: { isDemo?: boolean }) {
+  const permissions = usePermissions()
+  const { can } = permissions
+  const fullAccess = isDemo || can('*')
+  const settled = isDemo || permissions.settled
+
+  const availableKeys = useMemo<Set<SettingsTab>>(() => {
+    if (fullAccess) return new Set(SUB_KEYS)
+    // Nothing is decided on the role-default first paint (see HubTabs.tsx).
+    if (!settled) return new Set()
+    const held = new Set(SUB_KEYS.filter(k => TAB_KEYS[k].some(p => can(p))))
+    // The roster is the context for every other entry, so anybody who may open
+    // one of them may look at the team. It never shows alone.
+    if (held.size > 0) held.add('team')
+    return held
+  }, [can, fullAccess, settled])
+
+  const sections = useMemo(
+    () => SECTIONS
+      .map(s => ({ label: s.label, tabs: s.tabs.filter(t => availableKeys.has(t.key)) }))
+      .filter(s => s.tabs.length > 0),
+    [availableKeys]
   )
 
   // The hook validates against the FULL key list on purpose: a hash is a
-  // bookmark, and what this person may OPEN is decided separately, below. An
+  // bookmark, and what this person may OPEN is decided separately. An
   // unrecognised hash (Messages left #newsletters in the slot, say) is not an
   // error, it just falls back to the default.
   const [tab, setTab] = useHashSubTab(SUB_KEYS, 'general')
 
-  // 'general' needs manage_site_settings, so it is exactly the wrong default for
-  // everybody this feature was built for. First available entry wins. Still
-  // needed now the hash decides the entry: a link to #availability handed to
-  // somebody without manage_staff must land them on a tab they can use rather
-  // than strand them on an empty pane.
+  // 'general' needs manage_site_settings, so it is exactly the wrong default
+  // for everybody this delegation was built for. First available entry wins.
   useEffect(() => {
-    if (available.length > 0 && !available.some(t => t.key === tab)) setTab(available[0].key)
-  }, [available, tab, setTab])
+    if (!settled) return
+    const first = sections[0]?.tabs[0]?.key
+    if (first && !availableKeys.has(tab)) setTab(first, { replace: true })
+  }, [settled, sections, availableKeys, tab, setTab])
 
-  const open = (k: SettingsTab) => tab === k && available.some(t => t.key === k)
+  const open = (k: SettingsTab) => tab === k && availableKeys.has(k)
 
-  if (available.length === 0) {
+  if (!settled && sections.length === 0) {
+    return (
+      <p style={{ padding: '2rem', color: 'var(--text-3)', fontSize: '.75rem', letterSpacing: '.15em', textTransform: 'uppercase' }}>
+        Loading…
+      </p>
+    )
+  }
+
+  if (sections.length === 0) {
     return (
       <p style={{ color: 'var(--text-3)', fontSize: '.8rem', padding: '2rem' }}>
         You do not have access to any settings area.
@@ -132,40 +171,39 @@ export default function SettingsPanel({ isDemo = false }: { isDemo?: boolean }) 
   }
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 180px) minmax(0, 1fr)', gap: '2rem', alignItems: 'start' }}>
-      <nav style={{ display: 'flex', flexDirection: 'column', gap: '.15rem', position: 'sticky', top: '1rem' }}>
-        {available.map(t => (
-          <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            style={{
-              textAlign: 'left', background: tab === t.key ? 'var(--surface)' : 'transparent',
-              border: 'none', borderLeft: `2px solid ${tab === t.key ? '#272C84' : 'transparent'}`,
-              color: tab === t.key ? 'var(--text)' : 'var(--text-3)',
-              fontSize: '.8rem', fontWeight: tab === t.key ? 700 : 500,
-              padding: '.5rem .75rem', cursor: 'pointer', fontFamily: 'inherit', borderRadius: '0 .2rem .2rem 0',
-            }}
-          >
-            {t.label}
-          </button>
+    <div className="settings-layout">
+      <nav className="settings-nav" aria-label="Settings sections">
+        {sections.map(section => (
+          <div key={section.label}>
+            <p className="dash-group-label">{section.label}</p>
+            {section.tabs.map(t => (
+              <button
+                key={t.key}
+                className="settings-navitem"
+                data-active={tab === t.key}
+                aria-current={tab === t.key ? 'page' : undefined}
+                onClick={() => setTab(t.key)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
         ))}
       </nav>
 
       {/* `open` rather than a bare `tab ===`: the effect above corrects the
-          active entry one frame AFTER a permission set narrows, and a settings
-          panel that mounts and fetches for that frame is a request that only
-          ever comes back refused. */}
+          active entry one frame AFTER a permission set narrows, and a panel
+          that mounts and fetches for that frame is a request that only ever
+          comes back refused. */}
       <div style={{ minWidth: 0 }}>
         {open('general')       && <AdminSettings isDemo={isDemo} />}
+        {open('team')          && <TeamHub isDemo={isDemo} />}
+        {open('legal')         && <LegalPanel isDemo={isDemo} />}
         {open('scheduling')    && <SchedulingPanel isDemo={isDemo} />}
         {open('services')      && <ServicesPanel isDemo={isDemo} />}
-        {open('availability')  && <AvailabilityPanel isDemo={isDemo} />}
         {open('waitlist')      && <WaitlistRulesPanel isDemo={isDemo} />}
         {open('notifications') && <ClientNotificationsPanel isDemo={isDemo} />}
-        {open('team')          && <TeamPanel isDemo={isDemo} />}
-        {open('users')         && <UserManagementPanel isDemo={isDemo} />}
         {open('import')        && <ImportExportPanel isDemo={isDemo} />}
-        {open('legal')         && <LegalPanel isDemo={isDemo} />}
       </div>
     </div>
   )

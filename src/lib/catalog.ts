@@ -1,4 +1,5 @@
 import { supabase, supabaseConfigured } from './supabase'
+import { externalLabelError, externalUrlError } from './externalProducts'
 
 /**
  * The merch catalog (migration 025).
@@ -53,6 +54,14 @@ export interface Product {
   priceCents: number
   sku: string | null
   imageUrl: string | null
+  /**
+   * Set = a drop-ship item bought on another site (migration 051). The shop
+   * shows a "Buy on <externalLabel>" link instead of add-to-cart, and its
+   * variants' stock is not Axis stock. null = an ordinary Axis product.
+   */
+  externalUrl: string | null
+  /** The store name on that button. Required by the database when a link is set. */
+  externalLabel: string | null
   isActive: boolean
   createdAt: string
   updatedAt: string
@@ -122,10 +131,20 @@ function messageFor(error: { code?: string; message?: string } | null): string {
   if (!error) return 'That did not save. Reload and try again.'
   switch (error.code) {
     case '23505': return 'That slug or SKU is already in use. Pick another.'
-    case '23514': return 'One of those values is out of range — a price cannot be negative.'
+    case '23514': return 'One of those values is not allowed. A price cannot be negative, and a store link must be a full https:// address with a store name.'
     case '42501': return 'You do not have permission to make that change.'
     default:      return 'That did not save. Reload and try again.'
   }
+}
+
+/**
+ * The 051 rules for the drop-ship pair, checked before a round trip. A link is
+ * optional; when present it must pass externalUrlError and carry a store name.
+ * Callers that edit one field must send both, which the panel always does.
+ */
+function externalFieldsError(url: string | null, label: string | null): string | null {
+  if (url === null || url.trim() === '') return null
+  return externalUrlError(url) ?? externalLabelError(label ?? '')
 }
 
 // ── Row mappers ────────────────────────────────────────────────────────────────
@@ -135,6 +154,7 @@ interface VariantRow { id: string; product_id: string; name: string | null; sku:
 interface ProductRow {
   id: string; name: string; slug: string | null; description: string | null
   category_id: string | null; price_cents: number; sku: string | null; image_url: string | null
+  external_url?: string | null; external_label?: string | null
   is_active: boolean; created_at: string; updated_at: string
   product_variants?: VariantRow[]
 }
@@ -142,7 +162,7 @@ interface ProductRow {
 const CATEGORY_COLS = 'id,name,slug,sort_order,is_active,created_at'
 const VARIANT_COLS  = 'id,product_id,name,sku,price_cents_override,stock_qty,created_at'
 const PRODUCT_COLS  =
-  `id,name,slug,description,category_id,price_cents,sku,image_url,is_active,created_at,updated_at,product_variants(${VARIANT_COLS})`
+  `id,name,slug,description,category_id,price_cents,sku,image_url,external_url,external_label,is_active,created_at,updated_at,product_variants(${VARIANT_COLS})`
 
 function mapCategory(r: CategoryRow): ProductCategory {
   return { id: r.id, name: r.name, slug: r.slug, sortOrder: r.sort_order, isActive: r.is_active, createdAt: r.created_at }
@@ -162,6 +182,7 @@ function mapProduct(r: ProductRow): Product {
   return {
     id: r.id, name: r.name, slug: r.slug, description: r.description,
     categoryId: r.category_id, priceCents: r.price_cents, sku: r.sku, imageUrl: r.image_url,
+    externalUrl: r.external_url ?? null, externalLabel: r.external_label ?? null,
     isActive: r.is_active, createdAt: r.created_at, updatedAt: r.updated_at, variants,
   }
 }
@@ -273,6 +294,9 @@ export interface ProductInput {
   priceCents: number
   sku: string | null
   imageUrl: string | null
+  /** null = sold by Axis. Set = bought on another site; see Product.externalUrl. */
+  externalUrl: string | null
+  externalLabel: string | null
   isActive: boolean
   /** Sizes. Empty = the product gets a single implicit 'Default' variant. */
   variants: VariantInput[]
@@ -289,6 +313,8 @@ export async function createProduct(input: ProductInput, isDemo = false): Promis
   const name = input.name.trim()
   if (!name) return { ok: false, message: 'A product needs a name.' }
   if (!(input.priceCents >= 0)) return { ok: false, message: 'A price cannot be negative.' }
+  const external = externalFieldsError(input.externalUrl, input.externalLabel)
+  if (external) return { ok: false, message: external }
 
   const slug = (input.slug?.trim() || slugify(name)) || null
   const variants = defaultVariants(input.variants)
@@ -301,6 +327,7 @@ export async function createProduct(input: ProductInput, isDemo = false): Promis
       value: {
         id: pid, name, slug, description: input.description, categoryId: input.categoryId,
         priceCents: input.priceCents, sku: input.sku, imageUrl: input.imageUrl,
+        externalUrl: input.externalUrl, externalLabel: input.externalLabel,
         isActive: input.isActive, createdAt: now, updatedAt: now,
         variants: variants.map((v, i) => ({
           id: newId(), productId: pid, name: v.name, sku: v.sku,
@@ -316,6 +343,7 @@ export async function createProduct(input: ProductInput, isDemo = false): Promis
     .insert({
       name, slug, description: input.description, category_id: input.categoryId,
       price_cents: input.priceCents, sku: input.sku, image_url: input.imageUrl, is_active: input.isActive,
+      external_url: input.externalUrl, external_label: input.externalLabel,
     })
     .select(PRODUCT_COLS)
     .single()
@@ -346,6 +374,10 @@ export async function updateProduct(id: string, patch: ProductPatch, isDemo = fa
   if (patch.priceCents !== undefined && !(patch.priceCents >= 0)) {
     return { ok: false, message: 'A price cannot be negative.' }
   }
+  if (patch.externalUrl !== undefined || patch.externalLabel !== undefined) {
+    const external = externalFieldsError(patch.externalUrl ?? null, patch.externalLabel ?? null)
+    if (external) return { ok: false, message: external }
+  }
   if (isDemoMode(isDemo)) return { ok: true, value: undefined }
 
   const row: Record<string, unknown> = {}
@@ -357,6 +389,8 @@ export async function updateProduct(id: string, patch: ProductPatch, isDemo = fa
   if (patch.sku !== undefined) row.sku = patch.sku
   if (patch.imageUrl !== undefined) row.image_url = patch.imageUrl
   if (patch.isActive !== undefined) row.is_active = patch.isActive
+  if (patch.externalUrl !== undefined) row.external_url = patch.externalUrl
+  if (patch.externalLabel !== undefined) row.external_label = patch.externalLabel
 
   const { error } = await supabase.from('products').update(row).eq('id', id)
   if (error) return { ok: false, message: messageFor(error) }
@@ -479,6 +513,7 @@ export const DEMO_PRODUCTS: Product[] = [
     id: 'demo-team-axis-tee', name: 'Team Axis Tee', slug: 'team-axis-tee',
     description: 'Soft cotton training tee with the Axis mark across the chest. Runs true to size.',
     categoryId: DEMO_CAT_APPAREL, priceCents: 2500, sku: 'AXIS-TEE', imageUrl: null,
+    externalUrl: null, externalLabel: null,
     isActive: true, createdAt: '2026-01-02T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z',
     variants: [
       demoVariant('demo-team-axis-tee', 0, 'S',  'AXIS-TEE-S',  12),
@@ -491,11 +526,21 @@ export const DEMO_PRODUCTS: Product[] = [
     id: 'demo-axis-hoodie', name: 'Axis Hoodie', slug: 'axis-hoodie',
     description: 'Midweight fleece hoodie for warm-ups and the drive home. Embroidered logo.',
     categoryId: DEMO_CAT_APPAREL, priceCents: 5500, sku: 'AXIS-HOOD', imageUrl: null,
+    externalUrl: null, externalLabel: null,
     isActive: true, createdAt: '2026-01-03T00:00:00Z', updatedAt: '2026-01-03T00:00:00Z',
     variants: [
       demoVariant('demo-axis-hoodie', 0, 'M',  'AXIS-HOOD-M', 10),
       demoVariant('demo-axis-hoodie', 1, 'L',  'AXIS-HOOD-L', 14),
       demoVariant('demo-axis-hoodie', 2, 'XL', 'AXIS-HOOD-XL', 3),
     ],
+  },
+  {
+    // A drop-ship sample (051): listed here, bought on the partner's site.
+    id: 'demo-axis-lifting-belt', name: 'Axis Lifting Belt', slug: 'axis-lifting-belt',
+    description: '10mm lever belt with the Axis mark, made and shipped by our belt partner.',
+    categoryId: DEMO_CAT_ACCESS, priceCents: 11900, sku: null, imageUrl: null,
+    externalUrl: 'https://example.com/axis-lifting-belt', externalLabel: 'Partner Store',
+    isActive: true, createdAt: '2026-01-04T00:00:00Z', updatedAt: '2026-01-04T00:00:00Z',
+    variants: [demoVariant('demo-axis-lifting-belt', 0, 'Default', 'AXIS-BELT', 0)],
   },
 ]

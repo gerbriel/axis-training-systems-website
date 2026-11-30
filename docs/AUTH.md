@@ -120,6 +120,154 @@ activating them takes effect without a reload.
 
 ---
 
+## A coach adds a client without inviting them (052)
+
+Staff can put a client on the roster by typing a name and email (phone and a
+staff note are optional). Nothing is emailed. The client is usable at once:
+training blocks, forms, threads, notes and billing all hang off `profiles.id`,
+so the account has to exist. Later, from the client's row, staff press **Send
+invite** and get a link to hand over.
+
+Where: the coach portal's **Clients** tab (the coach portal (Clients is its landing)) and the
+admin CRM **Roster** board (the Add client button, plus a badge and Send invite on
+every card).
+
+### How the account is made, without a new bypass
+
+`client-create` (edge function, verify_jwt ON, service role inside):
+
+1. Verifies the caller from their JWT: an active coach or admin, holding
+   `manage_athletes` (admins always do). A coach can only add for themselves; an
+   admin picks the coach.
+2. `staff_add_client_prepare` refuses anything that would really be "take
+   somebody" (below), then inserts an ordinary **athlete invitation attributed to
+   the caller**. `invitations_before_insert` (012) is still what decides the
+   caller may invite an athlete. The token is random and thrown away, so this
+   invitation has no link, and it expires in an hour.
+3. `auth.admin.createUser({ email, email_confirm: true })`, no password. The
+   admin API sends no mail. `handle_new_user` (017) sees a confirmed address,
+   `admit_confirmed_user` finds the invitation (Gate 1), and the profile is an
+   active athlete. That is the only privileged write, and it is 017's.
+4. `staff_add_client_finish` inserts the `athlete_coaches` row with the service
+   role. 033 limits client writes to that table to admin or `manage_staff`,
+   because a coach who could write it could attach themselves to any athlete and
+   then message them. This insert cannot do that: it only runs for the athlete
+   whose invitation was **issued by the caller and accepted by the account made
+   in this request**, and a coach can only name themselves as the coach.
+   `athlete_coaches_validate` (023) still checks both roles.
+
+Anything failing after step 2 is unwound: the invitation is revoked (or deleted,
+once accepted) and the half-made auth user is deleted. The delete needs the
+invitation gone first: 012 forbids changing `accepted_by` on an accepted
+invitation, and the FK's `on delete set null` is exactly that change.
+
+**Refusals** (staff-facing sentences, never silent):
+
+| Case | What staff read |
+|---|---|
+| The email already has an account (any status) | Ask an admin to assign them from the roster |
+| The account is pending | Ask an admin to approve and assign them |
+| The email is on `coach_routing` | It belongs to a coach, so it cannot be a client |
+| A live invitation from someone else, or for a staff role | Ask an admin first (012 would otherwise supersede it) |
+| A bridging invitation for the address is already live | `in_progress`: another Add client for it is mid-flight (054) |
+| More than 50 added by this person in 24 hours | Try again tomorrow |
+
+A coach sees one sentence for the account-related refusals ("ask an admin"),
+because the detailed codes would tell any coach session which addresses have
+accounts. Admins get the detail. The coach's own earlier ordinary invitation
+for the address is superseded by the bridging one, so that emailed link stops
+working; Send invite from the roster replaces it.
+
+There is also a per-caller limiter in the function (30 an hour, `rate_limit_hit`).
+
+### Why `email_confirm: true` does not hand the account to anyone
+
+F8 in 017 says an address nobody has proven belongs to nobody, and it is the
+reason Confirm email must be ON. Marking this one confirmed is safe because
+the account has **no credential anybody holds**: Supabase generates a random
+64-character password nobody is told (it never creates a passwordless user),
+and there is no OAuth identity.
+The coach who typed the address gets nothing they could sign in with. Every way
+in goes through the mailbox or through Google vouching for that same address:
+
+| What the client does | What Supabase does | Works? |
+|---|---|---|
+| **Continue with Google** with that address (redirect or the GIS ID-token button) | Automatic identity linking: the Google identity is linked to the existing user with the same email. No new `auth.users` row, so `handle_new_user` does not fire again | Yes |
+| **Email me a sign-in link** (`signInWithOtp`) | Mails a magic link to the existing user | Yes, if mail can reach them (below) |
+| **Set a password** via reset (`resetPasswordForEmail`) | Mails a recovery link; `/reset-password` sets the first password | Yes, same mail caveat |
+| **Sign up with a password** on `/signin` | For an existing confirmed address Supabase returns a look-alike success and sends nothing; the account is not changed | No, and harmless. The welcome page does not offer it |
+| Someone else signs up with a password using that address | Same look-alike success; they get nothing | No access |
+| Someone else uses Google with an account whose verified email is that address | They are that mailbox, by Google's word | Same as the owner |
+
+The Supabase identity docs say linking only happens to a user whose email is
+verified, and that when a new identity is linked, other **unconfirmed**
+identities on that user are removed (the pre-account takeover defence). Ours is
+confirmed, so nothing is removed and linking proceeds.
+
+**Not verified here** (no live project was touched): that the GIS ID-token
+path (`signInWithIdToken`) links identically to the redirect OAuth path; the exact
+`createUser` error code for an existing address (handled as 422 /
+`email_exists` / `user_already_exists`); and the sign-up look-alike response,
+which the JS reference only describes as "may hide this information". Test each
+once on staging.
+
+**Mail caveat.** Magic links and resets are sent by Supabase Auth's mailer, not
+Resend. Supabase's built-in SMTP only delivers to members of the project's
+team (about 2 messages an hour), so until **custom SMTP** is configured under
+Authentication, Emails, SMTP Settings, clients outside the team can only get in
+with Google. That is a project setting, not code.
+
+### Send invite (client-invite) and the welcome page
+
+`client-invite` (edge function, verify_jwt ON) is the sibling of invite-send for
+someone who already has an account. Who may send: an admin, a `manage_staff`
+holder, or a coach the athlete is assigned to (decided in
+`issue_client_access_link`). The target must be an active athlete; pending
+accounts get the ordinary invitation, suspended ones get nothing.
+
+Same token design as invitations: 32 random bytes minted in the function, only
+the SHA-256 in `client_access_links`, the plaintext only in the response and the
+email, one live link per client, and a new link revokes the old one in the same
+statement. It always returns the link for **Copy link**; it also emails it when
+`RESEND_API_KEY` is set, and records `emailed_at`.
+
+`/welcome/<token>` (`ClientWelcomePage`) calls `client_access_preview` (anon,
+token-gated, like `invitation_preview`) and says "Coach X added you to Axis".
+The preview reports the account's **current** email (054), not the one the
+link was issued to. The token is not passed along as `?next=`: after signing
+in, the callback routes the client to their account like any other sign-in.
+**The link is not a credential**: it signs nobody in. It offers Google (with
+`login_hint` set to the address), an email sign-in link, and "set a password"
+(a reset), and tells them not to create a new account. Signed in as somebody
+else, it says which address the link is for. The token is redacted from
+pageviews (`/welcome/:token`) the same way `/invite/` is.
+
+### The badge: Not invited yet / Invite sent / Signed in
+
+`client_access_status(uuid[])` (definer, authenticated) returns, per athlete,
+whether staff added them, the newest live link's sent / emailed / expiry times,
+and `auth.users.last_sign_in_at`. Callers: admins and `manage_staff` holders for
+any athlete, a coach only for athletes assigned to them; anything else is
+silently left out. auth.users is never exposed directly. The UI derives the
+badge (`src/lib/coachAddedClients.ts`): signed in beats everything, an expired
+link reads "Invite expired", otherwise "Invite sent <date>" or "Not invited yet".
+
+### Deploy
+
+```bash
+supabase db push                                # 052
+supabase functions deploy client-create         # verify_jwt stays ON
+supabase functions deploy client-invite         # verify_jwt stays ON
+```
+
+Secrets are the existing ones: `SITE_URL`, optional `RESEND_API_KEY` and
+`BOOKING_FROM_EMAIL`, `RATE_LIMIT_SALT`. Add
+`https://<site>/welcome/*` coverage to the Redirect URLs only if your list is
+path-specific (the magic link returns through `/auth/callback?next=/welcome/...`,
+which is already listed).
+
+---
+
 ## Routes
 
 | Path | What it is |
@@ -127,6 +275,7 @@ activating them takes effect without a reload.
 | `/signin` | Google, password, magic link, sign-up, password reset — one page, five modes |
 | `/auth/callback` | Where every provider returns. Waits for the session, then routes by role |
 | `/invite/<token>` | The invitation landing page. Previews who invited you, then signs you in |
+| `/welcome/<token>` | Send-invite landing page for a client staff already added (052). Previews, then offers Google, email link, or a password reset |
 | `/pending` | Signed in, not yet admitted |
 | `/account` | The athlete's own bookings |
 | `/admin` | Master portal — admins |

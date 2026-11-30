@@ -8,6 +8,12 @@
 // quantity for a variant that does not exist, is retired, or is out of stock is
 // refused with an opaque code.
 //
+// Drop-ship products (051) are listed in the shop but bought on the vendor's
+// own site. A cart line for one is refused with `external_product` before any
+// order row exists, so an item Axis does not sell can never be charged here,
+// whatever a forged request claims. order_items carries the same refusal as a
+// trigger, so this is the first of two locks, not the only one.
+//
 // The order is written as `pending` here (service role — 026 gives no one else
 // an insert). Then:
 //   * STRIPE_SECRET_KEY set  → a Checkout Session is created and its url
@@ -20,7 +26,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import Stripe from 'npm:stripe@^17.7.0'
-import { preflight, json, jsonError } from '../_shared/cors.ts'
+import { preflight, json, jsonError, isAllowedOrigin } from '../_shared/cors.ts'
 import { hashedSubject, rateLimitOk, requestSubject } from '../_shared/ratelimit.ts'
 
 const MAX_BODY_BYTES = 8_192
@@ -77,7 +83,7 @@ function siteBase(req: Request): string {
   const configured = Deno.env.get('STORE_PUBLIC_URL') ?? Deno.env.get('SITE_URL')
   if (configured) return configured.replace(/\/$/, '')
   const origin = req.headers.get('origin')
-  if (origin) return origin.replace(/\/$/, '')
+  if (origin && isAllowedOrigin(origin)) return origin.replace(/\/$/, '')
   return 'https://axistrainingsystems.com'
 }
 
@@ -144,7 +150,7 @@ Deno.serve(async (req) => {
   const productIds = [...new Set(variants.map((v) => v.product_id as string))]
   const { data: products, error: productsError } = await db
     .from('products')
-    .select('id, name, price_cents, is_active')
+    .select('id, name, price_cents, is_active, external_url')
     .in('id', productIds)
   if (productsError) return jsonError(req, 'server_error', 500)
 
@@ -158,6 +164,11 @@ Deno.serve(async (req) => {
     const qty = wanted.get(v.id as string)!
     const product = productById.get(v.product_id as string)
     if (!product || product.is_active !== true) return jsonError(req, 'unavailable', 409)
+    // Any non-empty link means "bought elsewhere", valid or not: a malformed
+    // link must not fall back into an Axis charge.
+    if (typeof product.external_url === 'string' && product.external_url.trim() !== '') {
+      return jsonError(req, 'external_product', 409)
+    }
 
     // `??` not `||`: a price override of 0 (a giveaway) is a real value.
     const override = v.price_cents_override as number | null

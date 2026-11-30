@@ -10,7 +10,7 @@ import { href, adminHref } from '../utils/nav'
 import { useRequireRole } from '../lib/useGuard'
 import {
   useUrlTab, useMediaQuery, MOBILE_QUERY,
-  demoParamActive, setDemoParam, useDemoParamSync,
+  DEMO_ENABLED, demoParamActive, setDemoParam, useDemoParamSync,
 } from '../lib/dashboard'
 import { clearDraft } from '../lib/contentDraft'
 import CoachAdminLogin from './coach-admin/CoachAdminLogin'
@@ -18,29 +18,108 @@ import CoachAdminDashboard from './coach-admin/CoachAdminDashboard'
 import ContentPublisher from './coach-admin/ContentPublisher'
 import AvailabilityManager from './coach-admin/AvailabilityManager'
 import TestimonialsManager from './coach-admin/TestimonialsManager'
+import ClientsPanel from './coach-admin/ClientsPanel'
 import MessagingWorkspace from '../components/messaging/MessagingWorkspace'
 import CalendarPanel from './admin/CalendarPanel'
-import TimeClock from '../components/TimeClock'
 import { useUnreadCount } from '../lib/useUnreadCount'
+import { HubTabs, useHubView, type HubView } from '../components/dashboard/HubTabs'
 
-type CoachTab = 'leads' | 'calendar' | 'availability' | 'content' | 'testimonials' | 'messages'
+/**
+ * Four tabs, each a hub (2026-11-29; it was seven). Leads sits inside Clients,
+ * Availability inside Calendar, Testimonials inside Content. Four is what a
+ * phone's bottom bar holds comfortably, and the sub-tab row inside each hub
+ * carries the rest. The sub-tab lives in `?view=` (see HubTabs.tsx); old
+ * `?tab=` links are rewritten once on load by `migrateLegacyCoachUrl`.
+ */
+type CoachTab = 'clients' | 'calendar' | 'content' | 'messages'
 
-const COACH_TABS: readonly CoachTab[] = ['leads', 'calendar', 'availability', 'content', 'testimonials', 'messages']
+const COACH_TABS: readonly CoachTab[] = ['clients', 'calendar', 'content', 'messages']
 
-// Short labels: 'Publish Content' was one of the reasons four tabs could not
-// fit a phone header. The long form lives in the page heading instead.
 const TAB_LABELS: Record<CoachTab, string> = {
-  leads: 'Leads', calendar: 'Calendar', availability: 'Availability', content: 'Content', testimonials: 'Testimonials',
-  messages: 'Messages',
+  clients: 'Clients', calendar: 'Calendar', content: 'Content', messages: 'Messages',
 }
 
 const TAB_ICONS: Record<CoachTab, string> = {
-  leads:        'M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
-  calendar:     'M12 6v6l4 2M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20z',
-  availability: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
-  content:      'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z',
-  testimonials: 'M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z',
-  messages:     'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
+  clients:  'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6',
+  calendar: 'M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
+  content:  'M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z',
+  messages: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
+}
+
+// ── Hub sub-tabs. No permission keys: a coach's own portal shows them all. ──
+type ClientsView = 'roster' | 'leads'
+const CLIENTS_VIEWS: readonly HubView<ClientsView>[] = [
+  { key: 'roster', label: 'Roster', keys: [] },
+  { key: 'leads',  label: 'Leads',  keys: [] },
+]
+const CLIENTS_VIEW_KEYS: readonly ClientsView[] = CLIENTS_VIEWS.map(v => v.key)
+
+type CalendarView = 'calendar' | 'availability'
+const CALENDAR_VIEWS: readonly HubView<CalendarView>[] = [
+  { key: 'calendar',     label: 'Calendar',     keys: [] },
+  { key: 'availability', label: 'Availability', keys: [] },
+]
+const CALENDAR_VIEW_KEYS: readonly CalendarView[] = CALENDAR_VIEWS.map(v => v.key)
+
+type ContentView = 'posts' | 'testimonials'
+const CONTENT_VIEWS: readonly HubView<ContentView>[] = [
+  { key: 'posts',        label: 'Posts',        keys: [] },
+  { key: 'testimonials', label: 'Testimonials', keys: [] },
+]
+const CONTENT_VIEW_KEYS: readonly ContentView[] = CONTENT_VIEWS.map(v => v.key)
+
+const LEGACY_COACH_TABS: Record<string, { tab: CoachTab; view: string }> = {
+  leads:        { tab: 'clients',  view: 'leads' },
+  availability: { tab: 'calendar', view: 'availability' },
+  testimonials: { tab: 'content',  view: 'testimonials' },
+}
+
+function migrateLegacyCoachUrl(): void {
+  const url = new URL(window.location.href)
+  const target = LEGACY_COACH_TABS[url.searchParams.get('tab') ?? '']
+  if (!target) return
+  url.searchParams.set('tab', target.tab)
+  url.searchParams.set('view', target.view)
+  window.history.replaceState({}, '', url)
+}
+
+function ClientsHub({ slug, coach, isDemo }: { slug: string; coach: CoachDisplay; isDemo: boolean }) {
+  const { view, setView, available, open } = useHubView(CLIENTS_VIEWS, CLIENTS_VIEW_KEYS, 'roster', isDemo)
+  return (
+    <div>
+      <HubTabs label="Client sections" views={available} active={view} onSelect={setView} />
+      {open('roster') && <ClientsPanel slug={slug} isDemo={isDemo} />}
+      {open('leads')  && <CoachAdminDashboard coach={coach} isDemo={isDemo} />}
+    </div>
+  )
+}
+
+function CalendarHub({ coach, isDemo }: { coach: CoachDisplay; isDemo: boolean }) {
+  const { view, setView, available, open } = useHubView(CALENDAR_VIEWS, CALENDAR_VIEW_KEYS, 'calendar', isDemo)
+  return (
+    <div>
+      <HubTabs label="Calendar sections" views={available} active={view} onSelect={setView} />
+      {open('calendar') && (
+        <div className="dash-pad">
+          {/* Locked to their slug: the server scopes it either way, lockCoach
+              just hides the picker. */}
+          <CalendarPanel coachSlug={coach.slug} lockCoach isDemo={isDemo} />
+        </div>
+      )}
+      {open('availability') && <AvailabilityManager coach={coach} isDemo={isDemo} />}
+    </div>
+  )
+}
+
+function ContentHub({ coach, isDemo }: { coach: CoachDisplay; isDemo: boolean }) {
+  const { view, setView, available, open } = useHubView(CONTENT_VIEWS, CONTENT_VIEW_KEYS, 'posts', isDemo)
+  return (
+    <div>
+      <HubTabs label="Content sections" views={available} active={view} onSelect={setView} />
+      {open('posts')        && <ContentPublisher coach={coach} isDemo={isDemo} />}
+      {open('testimonials') && <TestimonialsManager coach={coach} isDemo={isDemo} />}
+    </div>
+  )
 }
 
 function TabIcon({ tab }: { tab: CoachTab }) {
@@ -118,7 +197,9 @@ export default function CoachAdmin({ slug }: Props) {
   // ?demo=1 works here exactly like on the master admin — it used to silently
   // do nothing on the coach route, and a refresh mid-demo hit the login wall.
   const [isDemo, setIsDemo] = useState(demoParamActive)
-  const [tab, setTab] = useUrlTab(COACH_TABS, 'leads')
+  // Before useUrlTab reads the URL, and only once per mount.
+  useState(() => { migrateLegacyCoachUrl(); return true })
+  const [tab, setTab] = useUrlTab(COACH_TABS, 'clients')
   const isMobile = useMediaQuery(MOBILE_QUERY)
   const unread = useUnreadCount('coach-unread', isDemo)
 
@@ -170,7 +251,10 @@ export default function CoachAdmin({ slug }: Props) {
     return () => { live = false }
   }, [slug, staticCoach, isDemo, signedIn])
 
-  const enterDemo = () => { setDemoParam(true); setIsDemo(true) }
+  const enterDemo = DEMO_ENABLED ? () => { setDemoParam(true); setIsDemo(true) } : undefined
+
+  // One history entry per switch, with the old hub's ?view= dropped in it.
+  const selectTab = (t: CoachTab) => setTab(t, { strip: ['view'] })
 
   const signOut = async () => {
     if (isDemo) { setDemoParam(false); setIsDemo(false); return }
@@ -270,7 +354,7 @@ export default function CoachAdmin({ slug }: Props) {
               className="dash-tab"
               data-active={tab === t}
               aria-current={tab === t ? 'page' : undefined}
-              onClick={() => setTab(t)}
+              onClick={() => selectTab(t)}
             >
               {TAB_LABELS[t]}
               {t === 'messages' && unread > 0 && (
@@ -301,26 +385,16 @@ export default function CoachAdmin({ slug }: Props) {
       <div className="dash-pagehead">
         <p style={{ color: 'var(--text)', fontSize: '.6rem', fontWeight: 900, letterSpacing: '.3em', textTransform: 'uppercase', marginBottom: '.25rem' }}>{coach.role}</p>
         <h1 style={{ color: 'var(--text)', fontWeight: 900, fontSize: '1.25rem', textTransform: 'uppercase', letterSpacing: '-.01em' }}>
-          {{ leads: `${coach.firstName}'s Leads`, calendar: 'Calendar', availability: 'Availability', content: 'Publish Content', testimonials: 'Testimonials', messages: 'Messages' }[tab]}
+          {TAB_LABELS[tab]}
         </h1>
       </div>
 
       {/* Content */}
       <main className={`dash-main${isMobile ? ' dash-has-bottombar' : ''}`}>
-        {tab === 'leads'        && <CoachAdminDashboard coach={coach} isDemo={isDemo} />}
-        {tab === 'calendar'     && (
-          <div className="dash-pad" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-            {/* The coach's own work-hours clock, then their calendar locked to
-                their slug — the server scopes it either way, lockCoach just
-                hides the picker. */}
-            <TimeClock variant="coach" isDemo={isDemo} />
-            <CalendarPanel coachSlug={coach.slug} lockCoach isDemo={isDemo} />
-          </div>
-        )}
-        {tab === 'availability' && <AvailabilityManager coach={coach} isDemo={isDemo} />}
-        {tab === 'content'      && <ContentPublisher coach={coach} isDemo={isDemo} />}
-        {tab === 'testimonials' && <TestimonialsManager coach={coach} isDemo={isDemo} />}
-        {tab === 'messages'     && <MessagingWorkspace isDemo={isDemo} />}
+        {tab === 'clients'  && <ClientsHub slug={slug} coach={coach} isDemo={isDemo} />}
+        {tab === 'calendar' && <CalendarHub coach={coach} isDemo={isDemo} />}
+        {tab === 'content'  && <ContentHub coach={coach} isDemo={isDemo} />}
+        {tab === 'messages' && <MessagingWorkspace isDemo={isDemo} />}
       </main>
 
       {/* Phone navigation: thumb-reachable, always visible — the header tab
@@ -333,7 +407,7 @@ export default function CoachAdmin({ slug }: Props) {
               className="dash-bottombar-item"
               data-active={tab === t}
               aria-current={tab === t ? 'page' : undefined}
-              onClick={() => setTab(t)}
+              onClick={() => selectTab(t)}
               style={{ position: 'relative' }}
             >
               <TabIcon tab={t} />

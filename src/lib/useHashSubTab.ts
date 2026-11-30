@@ -14,7 +14,10 @@ import { useCallback, useEffect, useState } from 'react'
  * Pass a module-level `valid` array. A fresh array literal on every render
  * would rebuild the hashchange listener on every render for no gain.
  */
-export function useHashSubTab<T extends string>(valid: readonly T[], fallback: T): [T, (t: T) => void] {
+export function useHashSubTab<T extends string>(
+  valid: readonly T[],
+  fallback: T,
+): [T, (t: T, opts?: { replace?: boolean }) => void] {
   const read = useCallback((): T => {
     const h = window.location.hash.replace(/^#/, '')
     return (valid as readonly string[]).includes(h) ? (h as T) : fallback
@@ -31,8 +34,19 @@ export function useHashSubTab<T extends string>(valid: readonly T[], fallback: T
   // Writing the hash fires hashchange, which re-reads and lands on the same
   // value. Setting state here too keeps the switch instant rather than waiting
   // a frame for the event.
-  const select = useCallback((t: T) => {
-    try { window.location.hash = t } catch { /* ignore */ }
+  // `replace` is for corrections (the hash named a sub-tab this person may not
+  // open): assigning location.hash pushes a history entry, and a pushed
+  // correction leaves Back returning to the hash that gets corrected again.
+  const select = useCallback((t: T, opts?: { replace?: boolean }) => {
+    try {
+      if (opts?.replace) {
+        const url = new URL(window.location.href)
+        url.hash = t
+        window.history.replaceState({}, '', url)
+      } else {
+        window.location.hash = t
+      }
+    } catch { /* ignore */ }
     setTab(t)
   }, [])
 

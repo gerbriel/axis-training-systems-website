@@ -38,6 +38,17 @@ export interface Permissions {
   granted: Set<string>
 }
 
+/**
+ * The authoritative set, once fetched, per profile. Every hub and panel calls
+ * this hook on its own, and without this each mount re-painted the role
+ * default, un-settled, and made its own `effective_permissions` round trip: a
+ * one-shot decision made on that first paint (a ?view= correction) ran against
+ * a set missing the per-person grant that made the bookmark valid. The cache
+ * is refreshed in the background on every mount, so a revoked grant still
+ * disappears on the next screen.
+ */
+const RESOLVED = new Map<string, Set<string>>()
+
 export function usePermissions(): Permissions {
   const { profile, isAdmin } = useAuth()
   const [granted, setGranted] = useState<Set<string> | null>(null)
@@ -70,8 +81,14 @@ export function usePermissions(): Permissions {
     // NOT settled: the whole point of the fetch below is that this set can be
     // missing an override, and a role change re-runs this effect, so the flag
     // goes back down until the new answer lands.
-    setSettled(false)
-    if (role) setGranted(new Set(ROLE_DEFAULTS[role] ?? []))
+    const cached = RESOLVED.get(profileId)
+    if (cached) {
+      setGranted(cached)
+      setSettled(true)
+    } else {
+      setSettled(false)
+      if (role) setGranted(new Set(ROLE_DEFAULTS[role] ?? []))
+    }
 
     supabase
       .rpc('effective_permissions', { p_profile: profileId })
@@ -87,6 +104,7 @@ export function usePermissions(): Permissions {
         for (const row of data as { permission: string; granted: boolean }[]) {
           if (row.granted) set.add(row.permission)
         }
+        RESOLVED.set(profileId, set)
         setGranted(set)
         setSettled(true)
       })

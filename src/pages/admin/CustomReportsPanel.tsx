@@ -22,7 +22,7 @@ const CHART_LABEL: Record<ChartKind, string> = {
   bar: 'Bars', line: 'Line', stackedBar: 'Stacked bars', donut: 'Donut', funnel: 'Funnel',
 }
 // Metrics whose shape is not a time series ignore the bucket entirely.
-const BUCKETLESS: MetricKey[] = ['funnel', 'leads', 'coach_hours']
+const BUCKETLESS: MetricKey[] = ['funnel', 'leads']
 
 const labelStyle: React.CSSProperties = {
   color: 'var(--text-2)', fontSize: '.6rem', fontWeight: 700, letterSpacing: '.12em',

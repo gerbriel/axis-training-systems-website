@@ -83,6 +83,7 @@ const CLOSED_PREFIXES = [
   '/login',
   '/auth/',
   '/invite/',
+  '/welcome/',
   '/reset-password',
   '/pending',
   '/account',

@@ -9,7 +9,7 @@ import type { CoachDisplay } from '../../../lib/coachProfiles'
 import { ACCENT, SettingsSection } from './_shared'
 
 /**
- * Set Availability — when each coach works, and who they are on the public site.
+ * Availability (the Calendar hub): when each coach works, and who they are on the public site.
  *
  * This was a rail entry of its own in the admin portal, sitting under Setup
  * beside Invitations and Settings. It is scheduling setup, which is what the
@@ -96,7 +96,7 @@ export default function AvailabilityPanel({ isDemo = false }: { isDemo?: boolean
   return (
     <div style={rootStyle}>
       <SettingsSection
-        title="Set Availability"
+        title="Availability"
         intro="Pick a coach, then set the hours they work, block out the days they do not, and keep their public page current. Every coach on the roster is listed, bookable or not, because giving somebody hours is how a new coach becomes bookable in the first place."
       >
         <div role="group" aria-label="Coach" style={{ display: 'flex', gap: '.5rem', flexWrap: 'wrap' }}>

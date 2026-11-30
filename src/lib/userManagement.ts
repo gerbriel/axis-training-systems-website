@@ -100,9 +100,9 @@ export const stateOf = (granted: boolean): PermissionState => (granted ? 'allow'
  * DATABASE's answer, which arrives sorted by key and would otherwise file
  * "Manage announcements" between "Manage athletes" and "Manage the blog".
  *
- * `is_sensitive` matches the database exactly: the same three 016 flagged, and
- * nothing added since has joined them. The flag is a rule about the GRANTOR and
- * not the holder, so an admin may still hand any of the three to a coach.
+ * `is_sensitive` matches the database exactly: the three 016 flagged plus the
+ * two billing keys 053 added. The flag is a rule about the GRANTOR and not the
+ * holder, so an admin may still hand any of the five to a coach.
  */
 export const PERMISSION_CATALOG: Permission[] = [
   // ── Calendar, bookings, and what Axis offers ───────────────────────────
@@ -112,7 +112,6 @@ export const PERMISSION_CATALOG: Permission[] = [
   { key: 'manage_bookings_all',     label: 'Manage every booking',          description: "Confirm, reschedule, annotate and cancel on anybody's calendar.", is_sensitive: false },                                                                                           // 016
   { key: 'manage_services',         label: 'Edit what Axis offers',         description: 'Add, retire and reword services and their durations.', is_sensitive: false },                                                                                                      // 016
   { key: 'manage_pricing',          label: 'Change prices',                 description: 'What a service costs, including per-coach overrides.', is_sensitive: false },                                                                                                      // 016
-  { key: 'view_timeclock_all',      label: "See everyone's time clock",     description: "Every athlete's gym visits and every coach's work shifts, plus the hours totals, not just their own. Read-only; it grants no power to edit a punch.", is_sensitive: false },        // 022
 
   // ── Applicants, athletes, and the conversations with them ──────────────
   { key: 'manage_leads',            label: 'Work the application queue',    description: 'Triage, assign, annotate and close incoming applications.', is_sensitive: false },                                                                                                 // 016
@@ -146,6 +145,8 @@ export const PERMISSION_CATALOG: Permission[] = [
   { key: 'manage_orders',           label: 'Manage orders',                 description: 'See every order, change its status, and mark a records-only order paid.', is_sensitive: false },                                                                                   // 026
   { key: 'view_sales',              label: 'See sales',                     description: 'Revenue totals, top products and the day-by-day takings. Read-only.', is_sensitive: false },                                                                                       // 026
   { key: 'manage_expenses',         label: 'Manage expenses',               description: 'Record, edit and remove what the shop spends, and see the monthly totals.', is_sensitive: false },                                                                                 // 026
+  { key: 'view_billing',            label: 'See client billing',            description: "Every client's plans, amounts, due dates and payment history. Read-only: it records no payment and changes no plan. Admin-only to grant, because it is what clients pay.", is_sensitive: true },  // 053
+  { key: 'manage_billing',          label: 'Manage client billing',         description: 'Add, edit, pause and cancel client plans, and record, correct and delete payments. Records only: Axis charges nobody. Admin-only to grant.', is_sensitive: true },  // 053
 
   // ── The free half of the public site ───────────────────────────────────
   { key: 'manage_resource_library', label: 'Manage the resource library',   description: 'Create, edit, publish and retire the free resources and tools on the public site.', is_sensitive: false },                                                                         // 040
@@ -159,7 +160,7 @@ export const PERMISSION_CATALOG: Permission[] = [
   { key: 'manage_locations',        label: 'Manage locations',              description: 'The studio locations, their addresses, time zones and which one is primary.', is_sensitive: false },                                                                               // 029
   { key: 'manage_legal',            label: 'Manage legal documents',        description: 'The privacy policy, terms of service and liability waiver shown on the site.', is_sensitive: false },                                                                              // 029
 
-  // ── The three an administrator hands over personally ───────────────────
+  // ── What an administrator hands over personally ────────────────────────
   { key: 'manage_staff',            label: 'Manage staff',                  description: 'Add and edit coach records, calendars and roster placement. Admin-only to grant.', is_sensitive: true },                                                                           // 016
   { key: 'manage_permissions',      label: 'Manage permissions',            description: 'Change what other people may do. Admin-only to grant, because it is the power to grant everything else.', is_sensitive: true },                                                    // 016
   { key: 'manage_site_settings',    label: 'Change site settings',          description: 'Booking policy, coach routing, integrations and keys. Admin-only to grant, because most of what it configures is how the other rules are enforced.', is_sensitive: true },          // 016

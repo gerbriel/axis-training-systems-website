@@ -3,8 +3,8 @@ import {
   type ReportConfig, type ChartKind,
   METRICS, metricMeta, rangeFor,
   BOOKING_STATUS_META, BOOKING_STATUS_ORDER, LEAD_STATUS_META, CATEGORICAL_VARS,
-  bucketLabel, formatMoney, formatHours,
-  fetchBookings, fetchFunnel, fetchLeads, fetchRevenue, fetchCoachHours, fetchSubmissions,
+  bucketLabel, formatMoney,
+  fetchBookings, fetchFunnel, fetchLeads, fetchRevenue, fetchSubmissions,
 } from '../../lib/insights'
 import { StackedBars, VBars, LineSeries, Funnel, Donut, HBars, type Bar, type HBar } from './Charts'
 
@@ -49,7 +49,9 @@ export default function ReportView({ config, isDemo = false, title }: { config: 
   const [tile, setTile] = useState<React.ReactNode>(null)
 
   const kind = chartFor(config)
-  const metric = config.metric
+  // Saved reports made before a metric was retired may still carry its key;
+  // metricMeta falls back to the first metric rather than rendering nothing.
+  const metric = metricMeta(config.metric).key
   const bucket = config.bucket
 
   useEffect(() => {
@@ -101,25 +103,6 @@ export default function ReportView({ config, isDemo = false, title }: { config: 
         setNode(kind === 'line'
           ? <LineSeries points={bars} ariaLabel="Revenue over time" srCaption="Revenue over time" valueName="Revenue" format={formatMoney} />
           : <VBars bars={bars} ariaLabel="Revenue over time" srCaption="Revenue over time" valueName="Revenue" />)
-      } else if (metric === 'coach_hours') {
-        const d = await fetchCoachHours(range, isDemo)
-        if (!live) return
-        if (!d.available) { setTile(null); setNode(<Unavailable label="Coach hours" />); setLoading(false); return }
-        setTile(<Tile label="Total hours" value={formatHours(d.totalMinutes)} sub={`${d.rows.length} coaches`} />)
-        // Cap at 6 distinct series; fold the tail into a neutral "Other".
-        let rows: HBar[]
-        if (d.rows.length > 6) {
-          const head = d.rows.slice(0, 5)
-          const tail = d.rows.slice(5)
-          const otherMin = tail.reduce((a, r) => a + r.minutes, 0)
-          rows = [
-            ...head.map((r, i) => ({ key: r.coachSlug, label: r.coachName, value: r.minutes, display: formatHours(r.minutes), varName: CATEGORICAL_VARS[i] })),
-            { key: 'other', label: `Other (${tail.length})`, value: otherMin, display: formatHours(otherMin), varName: '--viz-neutral' },
-          ]
-        } else {
-          rows = d.rows.map((r, i) => ({ key: r.coachSlug, label: r.coachName, value: r.minutes, display: formatHours(r.minutes), varName: CATEGORICAL_VARS[i] }))
-        }
-        setNode(<HBars rows={rows} ariaLabel="Hours logged per coach" srCaption="Hours logged per coach" valueName="Hours" />)
       } else {
         const d = await fetchSubmissions(range, bucket, isDemo)
         if (!live) return

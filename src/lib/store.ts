@@ -17,6 +17,7 @@
  */
 
 import { supabase, supabaseConfigured } from './supabase'
+import { sellableCart } from './externalProducts'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -35,6 +36,13 @@ export interface StoreProduct {
   description: string | null
   priceCents: number
   imageUrl: string | null
+  /**
+   * Set = a drop-ship item bought on another site (migration 051). It is shown
+   * with a "Buy on <externalLabel>" link and never enters the cart; see
+   * lib/externalProducts. null = sold and shipped by Axis.
+   */
+  externalUrl: string | null
+  externalLabel: string | null
   variants: StoreVariant[]
 }
 
@@ -145,6 +153,7 @@ export function checkoutErrorMessage(code: string): string {
   switch (code) {
     case 'insufficient_stock': return 'One of those items just sold out. Adjust your cart and try again.'
     case 'unavailable':        return 'One of those items is no longer available.'
+    case 'external_product':   return 'One of those items is sold on another site. Remove it from your cart and use its Buy link instead.'
     case 'rate_limited':       return 'Too many attempts. Give it a minute and try again.'
     case 'invalid_payload':    return 'Please check your details and your cart, then try again.'
     default:                   return 'Checkout could not be completed. Please try again.'
@@ -220,7 +229,7 @@ export async function fetchStoreProducts(isDemo = false): Promise<StoreProduct[]
 
   const { data: products, error } = await supabase
     .from('products')
-    .select('id,name,slug,description,price_cents,image_url,is_active,created_at')
+    .select('id,name,slug,description,price_cents,image_url,external_url,external_label,is_active,created_at')
     .eq('is_active', true)
     .order('created_at', { ascending: true })
   if (error) throw new Error(error.message)
@@ -250,6 +259,8 @@ export async function fetchStoreProducts(isDemo = false): Promise<StoreProduct[]
     description: asStrN(p.description),
     priceCents: asNum(p.price_cents),
     imageUrl: asStrN(p.image_url),
+    externalUrl: asStrN(p.external_url),
+    externalLabel: asStrN(p.external_label),
     variants: byProduct.get(asStr(p.id)) ?? [],
   }))
 }
@@ -263,7 +274,16 @@ export async function checkout(
   cart: CartLine[],
   contact: { email: string; name: string },
   isDemo = false,
+  /**
+   * The storefront's current catalog. When given, lines that cannot be bought
+   * through Axis (drop-ship items, vanished variants) are dropped before the
+   * request is built. The edge function refuses them regardless; this keeps an
+   * honest browser from ever sending one.
+   */
+  products?: StoreProduct[],
 ): Promise<CheckoutResult> {
+  if (products) cart = sellableCart(cart, products)
+  if (cart.length === 0) throw new Error('invalid_payload')
   if (!supabaseConfigured || isDemo) {
     const order = pushDemoOrder(cart, contact)
     return { orderId: order.id, orderNumber: order.orderNumber ?? undefined, recordsOnly: true }
@@ -482,7 +502,7 @@ function demoProducts(): StoreProduct[] {
       {
         id: 'demo-prod-tee', name: 'Team Axis Tee', slug: 'team-axis-tee',
         description: 'Soft cotton training tee with the Axis mark across the chest. Runs true to size.',
-        priceCents: 2500, imageUrl: null,
+        priceCents: 2500, imageUrl: null, externalUrl: null, externalLabel: null,
         variants: [
           { id: 'demo-var-tee-s',  name: 'S',  sku: 'AXIS-TEE-S',  priceCentsOverride: null, stockQty: 12 },
           { id: 'demo-var-tee-m',  name: 'M',  sku: 'AXIS-TEE-M',  priceCentsOverride: null, stockQty: 20 },
@@ -493,11 +513,21 @@ function demoProducts(): StoreProduct[] {
       {
         id: 'demo-prod-hood', name: 'Axis Hoodie', slug: 'axis-hoodie',
         description: 'Midweight fleece hoodie for warm-ups and the drive home. Embroidered logo.',
-        priceCents: 5500, imageUrl: null,
+        priceCents: 5500, imageUrl: null, externalUrl: null, externalLabel: null,
         variants: [
           { id: 'demo-var-hood-m',  name: 'M',  sku: 'AXIS-HOOD-M',  priceCentsOverride: null, stockQty: 10 },
           { id: 'demo-var-hood-l',  name: 'L',  sku: 'AXIS-HOOD-L',  priceCentsOverride: null, stockQty: 14 },
           { id: 'demo-var-hood-xl', name: 'XL', sku: 'AXIS-HOOD-XL', priceCentsOverride: null, stockQty: 3 },
+        ],
+      },
+      {
+        // A drop-ship sample (051): listed here, bought on the partner's site.
+        id: 'demo-prod-belt', name: 'Axis Lifting Belt', slug: 'axis-lifting-belt',
+        description: '10mm lever belt with the Axis mark, made and shipped by our belt partner.',
+        priceCents: 11900, imageUrl: null,
+        externalUrl: 'https://example.com/axis-lifting-belt', externalLabel: 'Partner Store',
+        variants: [
+          { id: 'demo-var-belt', name: 'Default', sku: 'AXIS-BELT', priceCentsOverride: null, stockQty: 0 },
         ],
       },
     ]
@@ -549,7 +579,9 @@ function demoOrders(): Order[] {
 }
 
 function pushDemoOrder(cart: CartLine[], contact: { email: string; name: string }): Order {
-  const products = demoProducts()
+  // The demo checkout mirrors the edge function: a drop-ship item is never
+  // priced into an order, even if a stale cart still names it.
+  const products = demoProducts().filter((p) => !p.externalUrl)
   const variantIndex = new Map<string, { product: StoreProduct; variant: StoreVariant }>()
   for (const p of products) for (const v of p.variants) variantIndex.set(v.id, { product: p, variant: v })
 

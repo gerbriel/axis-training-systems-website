@@ -102,7 +102,7 @@ function wiringGaps(entry: CoachDirectoryEntry): { label: string; hint: string }
   if (!entry.hasPublicProfile) {
     gaps.push({
       label: 'No public profile',
-      hint: 'Their page starts hidden. Fill out their profile under Set Availability, then show it.',
+      hint: 'Their page starts hidden. Fill out their profile under Calendar, then Availability, and show it.',
     })
   }
   if (!entry.hasBookingSettings) {
@@ -120,7 +120,7 @@ function wiringGaps(entry: CoachDirectoryEntry): { label: string; hint: string }
   if (entry.hasBookingSettings && entry.calendarConnected === false) {
     gaps.push({
       label: 'No Google Calendar',
-      hint: 'Bookings with them go through, but without a Google Meet link. They connect their calendar from their portal under Set Availability.',
+      hint: 'Bookings with them go through, but without a Google Meet link. They connect their calendar from their portal under Calendar, then Availability.',
     })
   }
   return gaps
@@ -902,7 +902,7 @@ export default function UserManagementPanel({ isDemo = false }: { isDemo?: boole
         {added.name} is on the roster.
       </p>
       <p style={{ color: 'var(--text-3)', fontSize: '.78rem', lineHeight: 1.6, marginBottom: '.85rem', maxWidth: 540 }}>
-        Their page starts hidden. Fill out their profile under Set Availability, then show it.
+        Their page starts hidden. Fill out their profile under Calendar, then Availability, and show it.
         They set their own hours after claiming their account.
       </p>
       <div style={{ display: 'flex', gap: '.5rem', alignItems: 'center', flexWrap: 'wrap' }}>

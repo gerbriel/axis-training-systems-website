@@ -17,7 +17,7 @@ and default-privilege setup.
 
 Ported from the studio platform's design, adapted to Axis's three roles.
 
-- `permissions` — the catalogue: 16 keys, three of them `is_sensitive`.
+- `permissions` — the catalogue: 40 keys as of 053, 5 of them `is_sensitive` (manage_staff, manage_permissions, manage_site_settings, view_billing, manage_billing). 054 removed `view_timeclock_all` with the time clock; `time_entries` and `report_coach_hours` remain in the database until the logged hours are dropped or exported.
 - `role_permissions` — what each role holds by default. Athlete: nothing. Coach:
   own calendar, own hours, the application queue with contact details, athletes,
   site content, analytics. Admin: everything.
