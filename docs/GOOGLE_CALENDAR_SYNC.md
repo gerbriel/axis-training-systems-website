@@ -157,10 +157,14 @@ double-booking, and write only the events our own booking form creates").
    ref substituted:
 
    ```
-   https://YOUR_PROJECT_REF.supabase.co/functions/v1/google-oauth-callback
+   https://YOUR_PROJECT_REF.supabase.co/functions/v1/google-oauth/callback
    ```
 
-   Real example: `https://abcdefghijklmnop.supabase.co/functions/v1/google-oauth-callback`
+   Real example: `https://abcdefghijklmnop.supabase.co/functions/v1/google-oauth/callback`
+
+   Note the slash: there is ONE function, `google-oauth`, and `callback` is a path inside it
+   (so are `start`, `status` and `disconnect`). `google-oauth-callback` with a hyphen is not
+   a function and answers 404.
 
    This string must match, character for character, the `GOOGLE_REDIRECT_URI` secret you set
    in Step 2.2. No trailing slash. `https`, never `http`. If they differ by so much as one
@@ -178,14 +182,14 @@ double-booking, and write only the events our own booking form creates").
 
 ### 2.1 Apply the migrations
 
-The calendar work ships as two migrations:
+The calendar work ships as two migrations, both already applied on the live project:
 
-- `supabase/migrations/006_google_calendar_sync.sql` — the calendar tables
+- `supabase/migrations/007_google_calendar_sync.sql` — the calendar tables
   (`coach_calendar_busy`, `coach_public_settings`, the outbox, the private token store) and
   the `bookings` exclusion constraint that makes double-booking impossible at the database
   level.
-- `supabase/migrations/007_grants.sql` — tightens table/column grants (applied later; it is
-  independent of Google and can go out whenever).
+- `supabase/migrations/008_booking_rls_lockdown.sql` — removes the public roles' direct access
+  to `bookings`; only run once the edge functions are live (they are).
 
 From the repo root:
 
@@ -223,24 +227,26 @@ These are **Supabase Function Secrets** — server-side only, readable by the Ed
 by nobody else. Dashboard route: **Project Settings** → **Edge Functions** → **Secrets**. Or
 from the terminal:
 
+The values live in the repo's gitignored `.env.local` (one `NAME=value` per line) and are
+pushed from there, so no secret is ever typed into a shell history or a chat:
+
 ```bash
-supabase secrets set \
-  GOOGLE_CLIENT_ID="1234567890-abcdefg.apps.googleusercontent.com" \
-  GOOGLE_CLIENT_SECRET="GOCSPX-xxxxxxxxxxxxxxxxxxxx" \
-  GOOGLE_REDIRECT_URI="https://YOUR_PROJECT_REF.supabase.co/functions/v1/google-oauth-callback" \
-  TOKEN_ENCRYPTION_KEY="$(openssl rand -base64 32)" \
-  ALLOWED_ORIGINS="https://axistrainingsystems.com,http://localhost:5173" \
-  SITE_URL="https://axistrainingsystems.com"
+grep -E "^(GOOGLE_|CALENDAR_SYNC_|BOOKING_NOTIFY_|ALLOWED_ORIGINS|SITE_URL)" .env.local > /tmp/fn.env
+supabase secrets set --env-file /tmp/fn.env --project-ref YOUR_PROJECT_REF
+rm /tmp/fn.env
 ```
 
 | Secret | What it is |
 |---|---|
 | `GOOGLE_CLIENT_ID` | From Step 1.6. Not secret in the cryptographic sense, but it lives here anyway. |
 | `GOOGLE_CLIENT_SECRET` | From Step 1.6. **Never** prefix this with `VITE_`. Anything named `VITE_*` is compiled into the JavaScript bundle and served to every visitor. |
-| `GOOGLE_REDIRECT_URI` | Byte-for-byte identical to the URI you pasted into Google in Step 1.6. |
-| `TOKEN_ENCRYPTION_KEY` | A 32-byte random key, base64. Encrypts each coach's Google refresh token (AES-256-GCM) *before* it is written to the database. Generate it with the `openssl rand -base64 32` shown above and **save a copy in your password manager** — if you lose it, every coach must reconnect; if you *rotate* it, same thing. |
-| `ALLOWED_ORIGINS` | Comma-separated list of origins allowed to call the functions from a browser. Include your production origin and, if you develop locally, `http://localhost:5173`. Do not put `*` here. |
+| `GOOGLE_REDIRECT_URI` and `GOOGLE_OAUTH_REDIRECT_URI` | Both set, both byte-for-byte identical to the URI you pasted into Google in Step 1.6 (two modules read the two names). |
+| `GOOGLE_TOKEN_ENC_KEY` | A 32-byte random key, base64 (`openssl rand -base64 32`). Encrypts each coach's Google refresh token (AES-256-GCM) *before* it is written to the database. **Keep the copy in `.env.local` and in a password manager**: if you lose it, every coach must reconnect; if you *rotate* it, same thing. |
+| `CALENDAR_SYNC_CRON_SECRET` | Random hex (`openssl rand -hex 32`). The scheduled poll presents it as `X-Cron-Secret`; the same value goes into `private.app_settings.cron_secret` in §3. |
+| `BOOKING_NOTIFY_CRON_SECRET` | Random hex. Optional alternative credential for poking `booking-notify` by hand; the cron job itself uses the service-role bearer. |
+| `ALLOWED_ORIGINS` | Comma-separated list of origins allowed to call the functions from a browser. Include every origin the site is served from (the Vercel alias while soft-launching, the real domain later) and, if you develop locally, `http://localhost:5173`. Do not put `*` here. |
 | `SITE_URL` | Where the OAuth callback sends the coach back to when they're done. |
+| `RESEND_API_KEY`, `BOOKING_FROM_EMAIL` | Optional. Without them bookings work and no email is sent (see BOOKING.md). |
 
 `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` are **already available** inside every Edge
 Function — Supabase injects them. Do not set them yourself. In fact you *can't*: the platform
@@ -250,20 +256,26 @@ rejects any secret whose name starts with `SUPABASE_`. If you see
 ### 2.3 Deploy the Edge Functions
 
 ```bash
-supabase functions deploy google-oauth-start
-supabase functions deploy google-oauth-callback --no-verify-jwt
-supabase functions deploy calendar-sync
-supabase functions deploy booking-create
+supabase functions deploy google-oauth         --no-verify-jwt --project-ref YOUR_PROJECT_REF
+supabase functions deploy booking-availability --no-verify-jwt --project-ref YOUR_PROJECT_REF
+supabase functions deploy booking-create       --no-verify-jwt --project-ref YOUR_PROJECT_REF
+supabase functions deploy booking-manage       --no-verify-jwt --project-ref YOUR_PROJECT_REF
+supabase functions deploy booking-update       --project-ref YOUR_PROJECT_REF
+supabase functions deploy booking-notify       --project-ref YOUR_PROJECT_REF
+supabase functions deploy calendar-sync        --project-ref YOUR_PROJECT_REF
 ```
 
-The `--no-verify-jwt` flag on **`google-oauth-callback` only** is not optional and not
-sloppiness. That endpoint is the URL *Google's servers* redirect the coach's browser to after
-consent, and Google does not attach a Supabase JWT to it. With JWT verification on, the
-platform would reject the request before our code ran and OAuth could never complete. The
-function authenticates the request itself, by looking up the single-use `state` value it
-generated moments earlier — an attacker cannot forge one.
+`--no-verify-jwt` on the first four is not optional and not sloppiness (it matches
+`supabase/config.toml`). `google-oauth`'s `callback` leg is the URL *Google's servers*
+redirect the coach's browser to after consent, and Google does not attach a Supabase JWT
+to it; the three booking endpoints are called by anonymous visitors on `/book`. With the
+platform gate on, those requests would be rejected before our code ran. Each function
+authenticates its own callers instead: the OAuth legs verify the coach's JWT themselves or
+look up the single-use `state` value, and the booking endpoints are rate-limited and
+validate everything they are sent.
 
-Every other function verifies its caller's JWT normally.
+The other three verify the platform JWT normally and then check a service-role bearer or
+`X-Cron-Secret` on top.
 
 `supabase/functions/_shared/` is a library (CORS allowlist, Google client, crypto). It is not
 a function and is not deployed on its own; it ships inside the functions that import it.
@@ -277,7 +289,7 @@ supabase functions list
 ### 2.4 Add the redirect origin to Google — sanity check
 
 Open the redirect URI in a browser:
-`https://YOUR_PROJECT_REF.supabase.co/functions/v1/google-oauth-callback`
+`https://YOUR_PROJECT_REF.supabase.co/functions/v1/google-oauth/callback`
 
 You should get a short error like `{"error":"bad_request"}` — that is **correct**. It means the
 function is live and refused a request with no OAuth `state`. A `404` means the function name
@@ -294,31 +306,16 @@ time; if that push fails, the booking-notify cron retries bookings left at
 while Google was down still lands on the calendar, Meet link included, a few minutes later.
 The `google_sync_outbox` table is write-only legacy and is not drained by anything.
 
-In the Supabase dashboard → **SQL Editor**, run this **once**:
+In the Supabase dashboard → **SQL Editor**, run `supabase/ops/calendar_cron_wiring.sql`
+**once**, after replacing its two placeholders. It fills `private.app_settings` (project URL,
+service-role key, cron secret) and registers three jobs: `calendar-sync` every 15 minutes,
+`booking-notify` every 5 minutes, `calendar-gc` nightly. The jobs call the functions through
+`private.invoke_edge_function` (007), which sends the service-role bearer and the
+`X-Cron-Secret` header together; a bearer alone makes `calendar-sync` answer 403.
 
-```sql
-create extension if not exists pg_cron  with schema extensions;
-create extension if not exists pg_net   with schema extensions;
-
-select cron.schedule(
-  'calendar-sync',
-  '*/15 * * * *',
-  $$
-  select net.http_post(
-    url     := 'https://YOUR_PROJECT_REF.supabase.co/functions/v1/calendar-sync',
-    headers := jsonb_build_object(
-      'Content-Type',  'application/json',
-      'Authorization', 'Bearer YOUR_SERVICE_ROLE_KEY'
-    ),
-    body    := '{}'::jsonb
-  );
-  $$
-);
-```
-
-`YOUR_SERVICE_ROLE_KEY` is in **Project Settings → API → service_role**. It is the most
-powerful key you have — it bypasses every row-level security policy. It belongs in this one
-SQL statement and nowhere else. Never in `.env`, never in the frontend.
+The service-role key is in **Project Settings → API → service_role**. It is the most
+powerful key you have — it bypasses every row-level security policy. It belongs in that one
+SQL paste and nowhere else. Never in `.env`, never in the frontend, never in the repo.
 
 Check it registered, and check it's running:
 
