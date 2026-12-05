@@ -4,6 +4,16 @@ export function href(path: string) {
   return `${base}${path}`
 }
 
+/**
+ * A link to a section of the home page, usable from ANY page. A bare `#coaches`
+ * only works while the home page is the document; from /shop it becomes
+ * /shop#coaches and goes nowhere. `/#coaches` scrolls in place on the home page
+ * and navigates home then scrolls (see the hash effect in App) everywhere else.
+ */
+export function homeHref(anchor: string) {
+  return `${href('/')}#${anchor}`
+}
+
 // Encoded, like bookCoachHref already was. A slug is a database value on the
 // testimonial and content paths, not only a constant off the static roster, and
 // an unencoded one carrying `?`, `#` or `..` builds a different URL than the

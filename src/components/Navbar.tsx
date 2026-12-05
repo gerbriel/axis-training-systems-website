@@ -1,14 +1,14 @@
 import { useState, useEffect } from 'react'
-import { href, adminHref, bookHref } from '../utils/nav'
+import { href, homeHref, bookHref } from '../utils/nav'
 import AccountLink from './AccountLink'
 
 const BASE = (import.meta as any).env?.BASE_URL ?? '/'
 
 const NAV_LINKS = [
-  { label: 'Services',     href: '#services' },
-  { label: 'How It Works', href: '#how-it-works' },
-  { label: 'Coaches',      href: '#coaches' },
-  { label: 'Tools',        href: '#tools' },
+  { label: 'Services',     href: homeHref('services') },
+  { label: 'How It Works', href: homeHref('how-it-works') },
+  { label: 'Coaches',      href: homeHref('coaches') },
+  { label: 'Tools',        href: homeHref('tools') },
   { label: 'Blog',         href: href('/blog') },
   { label: 'Free Stuff',   href: href('/guides') },
   { label: 'Shop',         href: href('/shop') },
@@ -74,7 +74,7 @@ export default function Navbar() {
             Book a Call
           </a>
           <a
-            href="#coaches"
+            href={homeHref('coaches')}
             className="text-white text-xs font-black px-5 py-2.5 rounded tracking-widest uppercase transition-colors"
             style={{ background: '#272C84' }}
             onMouseEnter={e => (e.currentTarget.style.background = '#1a1f6b')}
@@ -113,7 +113,7 @@ export default function Navbar() {
             </a>
           ))}
           <a
-            href="#coaches"
+            href={homeHref('coaches')}
             onClick={() => setMenuOpen(false)}
             style={{ color: 'var(--text)', fontSize: '.875rem', fontWeight: 700, letterSpacing: '.15em', textTransform: 'uppercase' }}
           >
@@ -123,7 +123,7 @@ export default function Navbar() {
             style={{ color: 'var(--text-3)', fontSize: '.875rem', fontWeight: 700, letterSpacing: '.15em', textTransform: 'uppercase' }}
           />
           <a
-            href="#coaches"
+            href={homeHref('coaches')}
             onClick={() => setMenuOpen(false)}
             className="text-white text-xs font-black px-5 py-3 rounded text-center tracking-widest uppercase"
             style={{ background: '#272C84' }}

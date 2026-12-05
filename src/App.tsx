@@ -220,6 +220,24 @@ function AppContent() {
     return () => window.removeEventListener('open-privacy', handler)
   }, [])
 
+  // Arriving at /#coaches from another page: the browser tries to scroll to the
+  // fragment at load, before React has drawn the section, and gives up. Retry
+  // for a few frames once the home page is mounted. Same-page anchor clicks
+  // never reach here; the browser handles those natively.
+  useEffect(() => {
+    const id = decodeURIComponent(window.location.hash.slice(1))
+    if (!id) return
+    let tries = 0
+    let frame = 0
+    const tick = () => {
+      const el = document.getElementById(id)
+      if (el) { el.scrollIntoView(); return }
+      if (tries++ < 30) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [])
+
   return (
     <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
       {/* Above the page flow, but clear of the navbar: that bar is fixed, so a

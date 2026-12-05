@@ -1,15 +1,15 @@
-import { adminHref, href } from '../utils/nav'
+import { adminHref, href, homeHref } from '../utils/nav'
 
 const BASE = (import.meta as any).env?.BASE_URL ?? '/'
 
 const NAV_LINKS = [
-  { label: 'Services',     href: '#services' },
-  { label: 'How It Works', href: '#how-it-works' },
-  { label: 'Our Coaches',  href: '#coaches' },
+  { label: 'Services',     href: homeHref('services') },
+  { label: 'How It Works', href: homeHref('how-it-works') },
+  { label: 'Our Coaches',  href: homeHref('coaches') },
   { label: 'Blog',         href: href('/blog') },
   { label: 'Rankings',     href: href('/rankings') },
   { label: 'Shop',         href: href('/shop') },
-  { label: 'Apply',        href: '#coaches' },
+  { label: 'Apply',        href: homeHref('coaches') },
 ]
 
 const InstagramIcon = () => (
