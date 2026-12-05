@@ -129,9 +129,11 @@ function StripCard({ product }: { product: StoreProduct }) {
 
   return (
     <div role="listitem" data-card className="shop-strip-card" style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '.5rem', padding: '1rem', display: 'flex', flexDirection: 'column', gap: '.75rem' }}>
-      <div style={{ aspectRatio: '1 / 1', borderRadius: '.3rem', background: 'var(--bg)', overflow: 'hidden' }}>
+      {/* Product shots are shown whole on white, never cropped: a tee with its
+          sleeves cut off is a different product. */}
+      <div style={{ aspectRatio: '1 / 1', borderRadius: '.3rem', background: '#fff', overflow: 'hidden', padding: '.5rem' }}>
         {product.imageUrl && (
-          <img src={product.imageUrl} alt={product.name} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
+          <img src={product.imageUrl} alt={product.name} loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'contain', display: 'block' }} />
         )}
       </div>
       <div style={{ flex: 1 }}>

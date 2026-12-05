@@ -262,7 +262,7 @@ function ProductCard({ product, onAdd }: { product: StoreProduct; onAdd: (varian
   return (
     <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '.5rem', padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '.75rem' }}>
       {product.imageUrl && (
-        <img src={product.imageUrl} alt={product.name} style={{ width: '100%', height: 180, objectFit: 'cover', borderRadius: '.3rem', background: 'var(--bg)' }} />
+        <img src={product.imageUrl} alt={product.name} style={{ width: '100%', height: 220, objectFit: 'contain', borderRadius: '.3rem', background: '#fff', padding: '.5rem' }} />
       )}
       <div>
         <h3 style={{ color: 'var(--text)', fontSize: '.95rem', fontWeight: 800 }}>{product.name}</h3>
@@ -330,7 +330,7 @@ function ExternalProductCard({ product }: { product: StoreProduct }) {
   return (
     <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '.5rem', padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '.75rem' }}>
       {product.imageUrl && (
-        <img src={product.imageUrl} alt={product.name} style={{ width: '100%', height: 180, objectFit: 'cover', borderRadius: '.3rem', background: 'var(--bg)' }} />
+        <img src={product.imageUrl} alt={product.name} style={{ width: '100%', height: 220, objectFit: 'contain', borderRadius: '.3rem', background: '#fff', padding: '.5rem' }} />
       )}
       <div>
         <h3 style={{ color: 'var(--text)', fontSize: '.95rem', fontWeight: 800 }}>{product.name}</h3>
