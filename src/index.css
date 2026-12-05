@@ -355,3 +355,26 @@ textarea.field { resize: vertical; }
 @media (max-width: 1149px) {
   .dash-hide-narrow { display: none !important; }
 }
+
+/* ── Shop strip (ShopStrip.tsx): a snapping row of product cards ──────────── */
+.shop-strip-head {
+  max-width: 80rem; margin: 0 auto 1.5rem; padding: 0 2rem;
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 2rem;
+}
+.shop-strip-arrows { display: flex; gap: .5rem; }
+.shop-strip {
+  display: flex; gap: 1rem;
+  /* The row bleeds to the viewport edge; the padding keeps the first and last
+     card aligned with the heading above. */
+  padding: 0 max(2rem, calc((100% - 80rem) / 2 + 2rem)) .5rem;
+  overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.shop-strip::-webkit-scrollbar { display: none; }
+.shop-strip-card { flex: 0 0 15rem; scroll-snap-align: start; }
+@media (max-width: 767px) {
+  .shop-strip-head { flex-direction: column; align-items: flex-start; gap: 1rem; padding: 0 1.25rem; }
+  .shop-strip-arrows { display: none; }
+  .shop-strip { padding: 0 1.25rem .5rem; }
+  .shop-strip-card { flex-basis: 70vw; }
+}

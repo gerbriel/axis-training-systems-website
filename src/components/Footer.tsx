@@ -8,6 +8,7 @@ const NAV_LINKS = [
   { label: 'Our Coaches',  href: '#coaches' },
   { label: 'Blog',         href: href('/blog') },
   { label: 'Rankings',     href: href('/rankings') },
+  { label: 'Shop',         href: href('/shop') },
   { label: 'Apply',        href: '#coaches' },
 ]
 

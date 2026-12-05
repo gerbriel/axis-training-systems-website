@@ -11,6 +11,7 @@ const NAV_LINKS = [
   { label: 'Tools',        href: '#tools' },
   { label: 'Blog',         href: href('/blog') },
   { label: 'Free Stuff',   href: href('/guides') },
+  { label: 'Shop',         href: href('/shop') },
 ]
 
 export default function Navbar() {

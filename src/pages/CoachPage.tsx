@@ -7,6 +7,7 @@ import { fetchVisibleCoachProfiles } from '../lib/coachProfiles'
 import type { CoachProfileRow } from '../lib/coachProfiles'
 import { SEED_TESTIMONIALS } from '../data/testimonials'
 import type { Testimonial } from '../data/testimonials'
+import ShopStrip from '../components/ShopStrip'
 
 const BASE = (import.meta as any).env?.BASE_URL ?? '/'
 
@@ -147,6 +148,14 @@ export default function CoachPage({ slug }: Props) {
             onMouseLeave={e => e.currentTarget.style.color = 'var(--text-2)'}
           >
             All Coaches
+          </a>
+          <a
+            href={href('/shop')}
+            style={{ color: 'var(--text-2)', fontSize: '.65rem', fontWeight: 700, letterSpacing: '.15em', textTransform: 'uppercase', textDecoration: 'none', transition: 'color .15s' }}
+            onMouseEnter={e => e.currentTarget.style.color = 'var(--text-3)'}
+            onMouseLeave={e => e.currentTarget.style.color = 'var(--text-2)'}
+          >
+            Shop
           </a>
           <a
             href={applyHref(coach.slug)}
@@ -367,6 +376,9 @@ export default function CoachPage({ slug }: Props) {
           </div>
         </div>
       </section>
+
+      {/* ── Shop ─────────────────────────────────────────────────────────── */}
+      <ShopStrip />
 
       {/* ── Footer strip ─────────────────────────────────────────────────── */}
       <div style={{ background: 'var(--bg)', borderTop: '1px solid var(--surface)', padding: '1.5rem 2rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
