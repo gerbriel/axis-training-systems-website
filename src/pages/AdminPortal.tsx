@@ -1,3 +1,4 @@
+import { Keep } from '../components/dashboard/KeepAlive'
 import { useEffect, useMemo, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase } from '../lib/supabase'
@@ -354,13 +355,15 @@ export default function AdminPortal() {
             </h1>
           </div>
 
-          {tab === 'calendar' && <CalendarHub isDemo={isDemo} />}
-          {tab === 'clients'  && <ClientsHub isDemo={isDemo} />}
-          {tab === 'messages' && <MessagesHub isDemo={isDemo} />}
-          {tab === 'content'  && <ContentHub isDemo={isDemo} counts={counts} />}
-          {tab === 'store'    && <StoreHub isDemo={isDemo} />}
-          {tab === 'insights' && <InsightsPanel isDemo={isDemo} />}
-          {tab === 'settings' && <SettingsPanel isDemo={isDemo} />}
+          {/* Parked, not unmounted, between visits (KeepAlive): an open
+              editor or a half-written form survives a trip to another tab. */}
+          <Keep active={tab === 'calendar'}><CalendarHub isDemo={isDemo} /></Keep>
+          <Keep active={tab === 'clients'}><ClientsHub isDemo={isDemo} /></Keep>
+          <Keep active={tab === 'messages'}><MessagesHub isDemo={isDemo} /></Keep>
+          <Keep active={tab === 'content'}><ContentHub isDemo={isDemo} counts={counts} /></Keep>
+          <Keep active={tab === 'store'}><StoreHub isDemo={isDemo} /></Keep>
+          <Keep active={tab === 'insights'}><InsightsPanel isDemo={isDemo} /></Keep>
+          <Keep active={tab === 'settings'}><SettingsPanel isDemo={isDemo} /></Keep>
         </main>
       </div>
     </div>

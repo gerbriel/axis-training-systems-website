@@ -1,3 +1,4 @@
+import { Keep } from '../../components/dashboard/KeepAlive'
 import CatalogPanel from './CatalogPanel'
 import SalesPanel from './SalesPanel'
 import { HubTabs, HubEmpty, hubKeys, useHubView, type HubView } from '../../components/dashboard/HubTabs'
@@ -22,8 +23,8 @@ export default function StoreHub({ isDemo = false }: { isDemo?: boolean }) {
   return (
     <div>
       <HubTabs label="Store sections" views={available} active={view} onSelect={setView} />
-      {open('catalog') && <CatalogPanel isDemo={isDemo} />}
-      {open('sales')   && <SalesPanel isDemo={isDemo} />}
+      <Keep active={open('catalog')}><CatalogPanel isDemo={isDemo} /></Keep>
+      <Keep active={open('sales')}><SalesPanel isDemo={isDemo} /></Keep>
       {available.length === 0 && (
         <HubEmpty settled={settled}>You do not have access to the catalog or sales.</HubEmpty>
       )}

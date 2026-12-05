@@ -1,3 +1,4 @@
+import { Keep } from '../../components/dashboard/KeepAlive'
 import MessagingWorkspace from '../../components/messaging/MessagingWorkspace'
 import NewsletterPanel from './NewsletterPanel'
 import { useHashSubTab } from '../../lib/useHashSubTab'
@@ -65,8 +66,8 @@ export default function MessagesHub({ isDemo = false }: { isDemo?: boolean }) {
         })}
       </div>
 
-      {sub === 'inbox'       && <MessagingWorkspace isDemo={isDemo} />}
-      {sub === 'newsletters' && <NewsletterPanel isDemo={isDemo} />}
+      <Keep active={sub === 'inbox'}><MessagingWorkspace isDemo={isDemo} /></Keep>
+      <Keep active={sub === 'newsletters'}><NewsletterPanel isDemo={isDemo} /></Keep>
     </div>
   )
 }

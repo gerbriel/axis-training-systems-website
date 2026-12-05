@@ -1,3 +1,4 @@
+import { Keep } from '../../components/dashboard/KeepAlive'
 import { useState, useEffect, useCallback } from 'react'
 import { useHashSubTab } from '../../lib/useHashSubTab'
 import { fetchSales, money } from '../../lib/store'
@@ -77,10 +78,10 @@ export default function SalesPanel({ isDemo = false }: { isDemo?: boolean }) {
         ))}
       </div>
 
-      {sub === 'overview'  && canSales    && <Overview isDemo={isDemo} />}
-      {sub === 'clients'   && canBilling  && <BillingPanel isDemo={isDemo} canManage={canBillingManage} />}
-      {sub === 'orders'    && canOrders   && <OrdersPanel isDemo={isDemo} />}
-      {sub === 'expenses'  && canExpenses && <ExpensesPanel isDemo={isDemo} />}
+      <Keep active={sub === 'overview' && canSales}><Overview isDemo={isDemo} /></Keep>
+      <Keep active={sub === 'clients' && canBilling}><BillingPanel isDemo={isDemo} canManage={canBillingManage} /></Keep>
+      <Keep active={sub === 'orders' && canOrders}><OrdersPanel isDemo={isDemo} /></Keep>
+      <Keep active={sub === 'expenses' && canExpenses}><ExpensesPanel isDemo={isDemo} /></Keep>
 
       {available.length === 0 && (
         <div style={{ padding: '4rem', textAlign: 'center', color: 'var(--text-3)', fontSize: '.8rem' }}>

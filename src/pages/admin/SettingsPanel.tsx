@@ -1,3 +1,4 @@
+import { Keep } from '../../components/dashboard/KeepAlive'
 import { useEffect, useMemo } from 'react'
 import { usePermissions } from '../../lib/usePermissions'
 import { useHashSubTab } from '../../lib/useHashSubTab'
@@ -104,9 +105,9 @@ function TeamHub({ isDemo }: { isDemo: boolean }) {
   return (
     <div>
       <HubTabs label="Team sections" views={available} active={view} onSelect={setView} />
-      {open('team')        && <TeamPanel isDemo={isDemo} />}
-      {open('users')       && <UserManagementPanel isDemo={isDemo} />}
-      {open('invitations') && <InvitationsPanel isDemo={isDemo} />}
+      <Keep active={open('team')}><TeamPanel isDemo={isDemo} /></Keep>
+      <Keep active={open('users')}><UserManagementPanel isDemo={isDemo} /></Keep>
+      <Keep active={open('invitations')}><InvitationsPanel isDemo={isDemo} /></Keep>
       {available.length === 0 && <HubEmpty settled={settled}>You do not have access to the team screens.</HubEmpty>}
     </div>
   )
@@ -196,14 +197,14 @@ export default function SettingsPanel({ isDemo = false }: { isDemo?: boolean }) 
           that mounts and fetches for that frame is a request that only ever
           comes back refused. */}
       <div style={{ minWidth: 0 }}>
-        {open('general')       && <AdminSettings isDemo={isDemo} />}
-        {open('team')          && <TeamHub isDemo={isDemo} />}
-        {open('legal')         && <LegalPanel isDemo={isDemo} />}
-        {open('scheduling')    && <SchedulingPanel isDemo={isDemo} />}
-        {open('services')      && <ServicesPanel isDemo={isDemo} />}
-        {open('waitlist')      && <WaitlistRulesPanel isDemo={isDemo} />}
-        {open('notifications') && <ClientNotificationsPanel isDemo={isDemo} />}
-        {open('import')        && <ImportExportPanel isDemo={isDemo} />}
+        <Keep active={open('general')}><AdminSettings isDemo={isDemo} /></Keep>
+        <Keep active={open('team')}><TeamHub isDemo={isDemo} /></Keep>
+        <Keep active={open('legal')}><LegalPanel isDemo={isDemo} /></Keep>
+        <Keep active={open('scheduling')}><SchedulingPanel isDemo={isDemo} /></Keep>
+        <Keep active={open('services')}><ServicesPanel isDemo={isDemo} /></Keep>
+        <Keep active={open('waitlist')}><WaitlistRulesPanel isDemo={isDemo} /></Keep>
+        <Keep active={open('notifications')}><ClientNotificationsPanel isDemo={isDemo} /></Keep>
+        <Keep active={open('import')}><ImportExportPanel isDemo={isDemo} /></Keep>
       </div>
     </div>
   )

@@ -1,3 +1,4 @@
+import { Keep } from '../../components/dashboard/KeepAlive'
 import { useEffect, useState } from 'react'
 import './insights.css'
 import DemoBanner from '../../components/dashboard/DemoBanner'
@@ -145,11 +146,11 @@ export default function InsightsPanel({ isDemo = false }: { isDemo?: boolean }) 
   return (
     <div className="insights-root" style={{ padding: '2rem' }}>
       <SubTabs sub={sub} tabs={available} onChange={setSub} />
-      {sub === 'reports'       && allow('reports')       && <Reports isDemo={isDemo} />}
-      {sub === 'analytics'     && allow('analytics')     && <div style={UNPAD}><AnalyticsPanel isDemo={isDemo} /></div>}
-      {sub === 'custom'        && allow('custom')        && <CustomReportsPanel isDemo={isDemo} embedded />}
-      {sub === 'marketing'     && allow('marketing')     && <div style={UNPAD}><MarketingInsights isDemo={isDemo} /></div>}
-      {sub === 'announcements' && allow('announcements') && <div style={UNPAD}><AnnouncementsPanel isDemo={isDemo} /></div>}
+      <Keep active={sub === 'reports' && allow('reports')}><Reports isDemo={isDemo} /></Keep>
+      <Keep active={sub === 'analytics' && allow('analytics')}><div style={UNPAD}><AnalyticsPanel isDemo={isDemo} /></div></Keep>
+      <Keep active={sub === 'custom' && allow('custom')}><CustomReportsPanel isDemo={isDemo} embedded /></Keep>
+      <Keep active={sub === 'marketing' && allow('marketing')}><div style={UNPAD}><MarketingInsights isDemo={isDemo} /></div></Keep>
+      <Keep active={sub === 'announcements' && allow('announcements')}><div style={UNPAD}><AnnouncementsPanel isDemo={isDemo} /></div></Keep>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { Keep } from '../../components/dashboard/KeepAlive'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import { usePermissions } from '../../lib/usePermissions'
@@ -151,9 +152,12 @@ export default function FormsPanel({ isDemo = false }: { isDemo?: boolean }) {
         })}
       </div>
 
-      {sub === 'forms'
-        ? <FormsWorkspace isDemo={isDemo} onViewResponses={id => { setJumpFormId(id); setSub('responses') }} />
-        : <ResponsesManager isDemo={isDemo} isMobile={isMobile} initialFormId={jumpFormId} />}
+      <Keep active={sub === 'forms'}>
+        <FormsWorkspace isDemo={isDemo} onViewResponses={id => { setJumpFormId(id); setSub('responses') }} />
+      </Keep>
+      <Keep active={sub === 'responses'}>
+        <ResponsesManager isDemo={isDemo} isMobile={isMobile} initialFormId={jumpFormId} />
+      </Keep>
     </div>
   )
 }

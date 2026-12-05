@@ -1,3 +1,4 @@
+import { Keep } from '../../components/dashboard/KeepAlive'
 import ApprovalsPanel from './ApprovalsPanel'
 import BlogWorkspace from './BlogWorkspace'
 import MeetsPanel from './MeetsPanel'
@@ -38,11 +39,11 @@ export default function ContentHub({ isDemo = false, counts }: { isDemo?: boolea
         onSelect={setView}
         badges={{ approvals: counts.total }}
       />
-      {open('approvals')    && <ApprovalsPanel isDemo={isDemo} />}
-      {open('blog')         && <BlogWorkspace isDemo={isDemo} />}
-      {open('meets')        && <MeetsPanel isDemo={isDemo} />}
-      {open('testimonials') && <TestimonialsPanel isDemo={isDemo} />}
-      {open('resources')    && <ResourcesHub isDemo={isDemo} />}
+      <Keep active={open('approvals')}><ApprovalsPanel isDemo={isDemo} /></Keep>
+      <Keep active={open('blog')}><BlogWorkspace isDemo={isDemo} /></Keep>
+      <Keep active={open('meets')}><MeetsPanel isDemo={isDemo} /></Keep>
+      <Keep active={open('testimonials')}><TestimonialsPanel isDemo={isDemo} /></Keep>
+      <Keep active={open('resources')}><ResourcesHub isDemo={isDemo} /></Keep>
       {available.length === 0 && (
         <HubEmpty settled={settled}>You do not have access to any content area.</HubEmpty>
       )}

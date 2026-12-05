@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { usePanelActive } from './panelActive'
 import { fetchAllContent } from './contentApi'
 import { fetchAllTestimonials } from './testimonialsApi'
 
@@ -52,14 +53,21 @@ export function useUrlTab<T extends string>(
 
   const [tab, setTabState] = useState<T>(read)
 
+  // A PARKED panel (KeepAlive) keeps its tab in memory and leaves the URL to
+  // the panel that is showing: it neither follows popstate nor writes.
+  const active = usePanelActive()
+  const activeRef = useRef(active)
+  const tabRef = useRef(tab)
+  useEffect(() => { activeRef.current = active }, [active])
+  useEffect(() => { tabRef.current = tab }, [tab])
+
   useEffect(() => {
-    const onPop = () => setTabState(read())
+    const onPop = () => { if (activeRef.current) setTabState(read()) }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [read])
 
-  const setTab = useCallback((t: T, opts?: TabWriteOptions) => {
-    setTabState(t)
+  const write = useCallback((t: T, opts?: TabWriteOptions) => {
     const url = new URL(window.location.href)
     if (t === fallback) url.searchParams.delete(param)
     else url.searchParams.set(param, t)
@@ -74,6 +82,24 @@ export function useUrlTab<T extends string>(
     if (opts?.replace) window.history.replaceState({}, '', url)
     else window.history.pushState({}, '', url)
   }, [fallback, param])
+
+  const setTab = useCallback((t: T, opts?: TabWriteOptions) => {
+    setTabState(t)
+    if (activeRef.current) write(t, opts)
+  }, [write])
+
+  // Coming back from parked: a value already in the URL is a deliberate link
+  // (a notification, a bookmark) and wins; otherwise the tab the person left
+  // open is restored into the URL, in place, so Back is not polluted.
+  const wasActive = useRef(active)
+  useEffect(() => {
+    const returned = active && !wasActive.current
+    wasActive.current = active
+    if (!returned) return
+    const raw = new URLSearchParams(window.location.search).get(param)
+    if ((valid as readonly string[]).includes(raw ?? '')) setTabState(raw as T)
+    else write(tabRef.current, { replace: true })
+  }, [active, param, valid, write])
 
   return [tab, setTab]
 }

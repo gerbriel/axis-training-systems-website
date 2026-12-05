@@ -1,3 +1,4 @@
+import { Keep } from '../../components/dashboard/KeepAlive'
 import CRMPanel from './CRMPanel'
 import FormsPanel from './FormsPanel'
 import { HubTabs, HubEmpty, hubKeys, useHubView, type HubView } from '../../components/dashboard/HubTabs'
@@ -23,8 +24,8 @@ export default function ClientsHub({ isDemo = false }: { isDemo?: boolean }) {
   return (
     <div>
       <HubTabs label="Client sections" views={available} active={view} onSelect={setView} />
-      {open('roster') && <CRMPanel isDemo={isDemo} />}
-      {open('forms')  && <FormsPanel isDemo={isDemo} />}
+      <Keep active={open('roster')}><CRMPanel isDemo={isDemo} /></Keep>
+      <Keep active={open('forms')}><FormsPanel isDemo={isDemo} /></Keep>
       {available.length === 0 && (
         <HubEmpty settled={settled}>You do not have access to the client roster or the forms.</HubEmpty>
       )}

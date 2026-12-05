@@ -1,3 +1,4 @@
+import { Keep } from '../../components/dashboard/KeepAlive'
 import { useState, useEffect, useCallback } from 'react'
 import { supabase, supabaseConfigured } from '../../lib/supabase'
 import { fetchNewsletterLeads } from '../../lib/newsletterApi'
@@ -980,6 +981,9 @@ const SUB_TABS: readonly { key: Sub; label: string }[] = [
 // Module-level so the hash hook does not rebuild its listener every render.
 const SUB_KEYS: readonly Sub[] = SUB_TABS.map(t => t.key)
 
+/** The slot each sub-tab body fills inside the panel's flex column. */
+const FILL_COLUMN = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } as const
+
 export default function CRMPanel({ isDemo = false }: { isDemo?: boolean }) {
   const isMobile = useMediaQuery(MOBILE_QUERY)
   const [sub, setSub] = useHashSubTab(SUB_KEYS, 'contacts')
@@ -1315,13 +1319,17 @@ export default function CRMPanel({ isDemo = false }: { isDemo?: boolean }) {
         })}
       </div>
 
-      {sub === 'contacts' ? contacts : (
-        // RosterBoard pads itself with .dash-pad, so this wrapper only supplies
-        // the scroll box the flex column needs.
+      {/* Both parked rather than swapped (KeepAlive), so a note or a status
+          change in progress on one survives a look at the other. The Keep
+          wrapper takes the flex slot the fragment's children used to fill. */}
+      <Keep active={sub === 'contacts'} style={FILL_COLUMN}>{contacts}</Keep>
+      <Keep active={sub === 'roster'} style={FILL_COLUMN}>
+        {/* RosterBoard pads itself with .dash-pad, so this wrapper only supplies
+            the scroll box the flex column needs. */}
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           <RosterBoard isDemo={isDemo} />
         </div>
-      )}
+      </Keep>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import { Keep } from '../../components/dashboard/KeepAlive'
 import { useEffect } from 'react'
 import { usePermissions } from '../../lib/usePermissions'
 import { useHashSubTab } from '../../lib/useHashSubTab'
@@ -71,8 +72,8 @@ export default function ResourcesHub({ isDemo = false }: { isDemo?: boolean }) {
         ))}
       </div>
 
-      {sub === 'library'     && allow('library')     && <ResourceLibraryPanel isDemo={isDemo} />}
-      {sub === 'calculators' && allow('calculators') && <CalculatorSettingsPanel isDemo={isDemo} />}
+      <Keep active={sub === 'library' && allow('library')}><ResourceLibraryPanel isDemo={isDemo} /></Keep>
+      <Keep active={sub === 'calculators' && allow('calculators')}><CalculatorSettingsPanel isDemo={isDemo} /></Keep>
 
       {available.length === 0 && (
         <div style={{ padding: '4rem', textAlign: 'center', color: 'var(--text-3)', fontSize: '.8rem' }}>

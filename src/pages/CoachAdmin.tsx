@@ -1,3 +1,4 @@
+import { Keep } from '../components/dashboard/KeepAlive'
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { supabase, supabaseConfigured } from '../lib/supabase'
@@ -88,8 +89,8 @@ function ClientsHub({ slug, coach, isDemo }: { slug: string; coach: CoachDisplay
   return (
     <div>
       <HubTabs label="Client sections" views={available} active={view} onSelect={setView} />
-      {open('roster') && <ClientsPanel slug={slug} isDemo={isDemo} />}
-      {open('leads')  && <CoachAdminDashboard coach={coach} isDemo={isDemo} />}
+      <Keep active={open('roster')}><ClientsPanel slug={slug} isDemo={isDemo} /></Keep>
+      <Keep active={open('leads')}><CoachAdminDashboard coach={coach} isDemo={isDemo} /></Keep>
     </div>
   )
 }
@@ -99,14 +100,14 @@ function CalendarHub({ coach, isDemo }: { coach: CoachDisplay; isDemo: boolean }
   return (
     <div>
       <HubTabs label="Calendar sections" views={available} active={view} onSelect={setView} />
-      {open('calendar') && (
+      <Keep active={open('calendar')}>
         <div className="dash-pad">
           {/* Locked to their slug: the server scopes it either way, lockCoach
               just hides the picker. */}
           <CalendarPanel coachSlug={coach.slug} lockCoach isDemo={isDemo} />
         </div>
-      )}
-      {open('availability') && <AvailabilityManager coach={coach} isDemo={isDemo} />}
+      </Keep>
+      <Keep active={open('availability')}><AvailabilityManager coach={coach} isDemo={isDemo} /></Keep>
     </div>
   )
 }
@@ -116,8 +117,8 @@ function ContentHub({ coach, isDemo }: { coach: CoachDisplay; isDemo: boolean })
   return (
     <div>
       <HubTabs label="Content sections" views={available} active={view} onSelect={setView} />
-      {open('posts')        && <ContentPublisher coach={coach} isDemo={isDemo} />}
-      {open('testimonials') && <TestimonialsManager coach={coach} isDemo={isDemo} />}
+      <Keep active={open('posts')}><ContentPublisher coach={coach} isDemo={isDemo} /></Keep>
+      <Keep active={open('testimonials')}><TestimonialsManager coach={coach} isDemo={isDemo} /></Keep>
     </div>
   )
 }
@@ -391,10 +392,12 @@ export default function CoachAdmin({ slug }: Props) {
 
       {/* Content */}
       <main className={`dash-main${isMobile ? ' dash-has-bottombar' : ''}`}>
-        {tab === 'clients'  && <ClientsHub slug={slug} coach={coach} isDemo={isDemo} />}
-        {tab === 'calendar' && <CalendarHub coach={coach} isDemo={isDemo} />}
-        {tab === 'content'  && <ContentHub coach={coach} isDemo={isDemo} />}
-        {tab === 'messages' && <MessagingWorkspace isDemo={isDemo} />}
+        {/* Parked between visits (KeepAlive), so a post or a message in
+            progress is still there after a look at another tab. */}
+        <Keep active={tab === 'clients'}><ClientsHub slug={slug} coach={coach} isDemo={isDemo} /></Keep>
+        <Keep active={tab === 'calendar'}><CalendarHub coach={coach} isDemo={isDemo} /></Keep>
+        <Keep active={tab === 'content'}><ContentHub coach={coach} isDemo={isDemo} /></Keep>
+        <Keep active={tab === 'messages'}><MessagingWorkspace isDemo={isDemo} /></Keep>
       </main>
 
       {/* Phone navigation: thumb-reachable, always visible — the header tab

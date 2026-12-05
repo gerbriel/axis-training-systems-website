@@ -1,3 +1,4 @@
+import { Keep } from '../../components/dashboard/KeepAlive'
 import CalendarPanel from './CalendarPanel'
 import BookingsPanel from './BookingsPanel'
 import AvailabilityPanel from './settings/AvailabilityPanel'
@@ -27,9 +28,9 @@ export default function CalendarHub({ isDemo = false }: { isDemo?: boolean }) {
   return (
     <div>
       <HubTabs label="Calendar sections" views={available} active={view} onSelect={setView} />
-      {open('calendar')     && <CalendarPanel isDemo={isDemo} />}
-      {open('bookings')     && <BookingsPanel isDemo={isDemo} />}
-      {open('availability') && <AvailabilityPanel isDemo={isDemo} />}
+      <Keep active={open('calendar')}><CalendarPanel isDemo={isDemo} /></Keep>
+      <Keep active={open('bookings')}><BookingsPanel isDemo={isDemo} /></Keep>
+      <Keep active={open('availability')}><AvailabilityPanel isDemo={isDemo} /></Keep>
       {available.length === 0 && (
         <HubEmpty settled={settled}>You do not have access to the calendar, bookings or availability.</HubEmpty>
       )}
