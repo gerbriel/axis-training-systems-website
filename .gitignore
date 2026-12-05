@@ -27,3 +27,6 @@ dist-ssr/
 
 # Supabase CLI scratch state
 supabase/.temp/
+
+# vendor feeds saved for scripts/import-shopify-collection.mjs
+import/
