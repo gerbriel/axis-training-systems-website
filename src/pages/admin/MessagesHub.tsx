@@ -9,22 +9,26 @@ import { useHashSubTab } from '../../lib/useHashSubTab'
  * where an announcement is written and its delivery read back. They were two
  * rail entries and one sentence, so they are one entry and two sub-tabs now.
  *
- * READING AND WRITING ARE DIFFERENT TABS ON PURPOSE. Inside Inbox, the
- * workspace has its own Newsletters tab: the newsletters this person RECEIVED,
- * which is where a recipient expects to find them and which every athlete and
- * coach sees whether or not they can send. This tab is the sender's half, the
- * one screen where a newsletter is composed, drafted, sent, and its recipients
- * reviewed. One word for the feature, two halves of it.
+ * ONE ROW, THREE TABS. The workspace used to draw its own Inbox / Newsletters
+ * strip under this hub's Inbox / Newsletters strip: the same two words twice,
+ * meaning different things. The hub owns the row now and drives the
+ * workspace's mode from it:
+ *
+ *   Inbox             conversations (the workspace, inbox mode)
+ *   Newsletters       the newsletters this person RECEIVED (workspace, newsletters mode),
+ *                     which every athlete and coach also sees in their own portal
+ *   Send newsletters  the sender's desk: compose, draft, send, read delivery back
  *
  * The unread badge stays on the rail's Messages item and still counts inbox
  * conversations only. Nothing about it changed.
  */
 
-type Sub = 'inbox' | 'newsletters'
+type Sub = 'inbox' | 'newsletters' | 'send'
 
 const SUB_TABS: readonly { key: Sub; label: string }[] = [
   { key: 'inbox',       label: 'Inbox' },
   { key: 'newsletters', label: 'Newsletters' },
+  { key: 'send',        label: 'Send newsletters' },
 ]
 
 const SUB_KEYS: readonly Sub[] = SUB_TABS.map(t => t.key)
@@ -66,8 +70,12 @@ export default function MessagesHub({ isDemo = false }: { isDemo?: boolean }) {
         })}
       </div>
 
-      <Keep active={sub === 'inbox'}><MessagingWorkspace isDemo={isDemo} /></Keep>
-      <Keep active={sub === 'newsletters'}><NewsletterPanel isDemo={isDemo} /></Keep>
+      {/* One workspace instance for both reading tabs: it loads once and the
+          hub tells it which mode to show. */}
+      <Keep active={sub === 'inbox' || sub === 'newsletters'}>
+        <MessagingWorkspace isDemo={isDemo} mode={sub === 'newsletters' ? 'newsletters' : 'inbox'} hideModes />
+      </Keep>
+      <Keep active={sub === 'send'}><NewsletterPanel isDemo={isDemo} /></Keep>
     </div>
   )
 }

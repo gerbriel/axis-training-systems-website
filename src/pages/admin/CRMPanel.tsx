@@ -9,7 +9,6 @@ import { DEMO_LEADS, DEMO_NEWSLETTER_LEADS, DEMO_BOOKINGS } from '../../data/dem
 import { useMediaQuery, MOBILE_QUERY } from '../../lib/dashboard'
 import DemoBanner from '../../components/dashboard/DemoBanner'
 import { sanitizeText, sanitizeEmail, isValidEmail } from '../../utils/sanitize'
-import { useHashSubTab } from '../../lib/useHashSubTab'
 import { useAuth } from '../../context/AuthContext'
 import { usePermissions } from '../../lib/usePermissions'
 import { sendInvitation } from '../../lib/invitations'
@@ -971,22 +970,18 @@ const SOURCE_FILTERS: { label: string; value: LeadSource | 'all' }[] = [
   { label: 'Booked Call', value: 'booking' },
 ]
 
-type Sub = 'contacts' | 'roster'
-
-const SUB_TABS: readonly { key: Sub; label: string }[] = [
-  { key: 'contacts', label: 'Contacts' },
-  { key: 'roster',   label: 'Roster' },
-]
-
-// Module-level so the hash hook does not rebuild its listener every render.
-const SUB_KEYS: readonly Sub[] = SUB_TABS.map(t => t.key)
+/**
+ * Which half shows. Contacts is who wrote in; Roster is who is being coached
+ * and where they are in their training. The Clients hub owns the tab row and
+ * passes the choice down, so there is one row on the screen, not two.
+ */
+export type CRMSub = 'contacts' | 'roster'
 
 /** The slot each sub-tab body fills inside the panel's flex column. */
 const FILL_COLUMN = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' } as const
 
-export default function CRMPanel({ isDemo = false }: { isDemo?: boolean }) {
+export default function CRMPanel({ isDemo = false, sub = 'contacts' }: { isDemo?: boolean; sub?: CRMSub }) {
   const isMobile = useMediaQuery(MOBILE_QUERY)
-  const [sub, setSub] = useHashSubTab(SUB_KEYS, 'contacts')
   const { isAdmin } = useAuth()
   const { can } = usePermissions()
 
@@ -1288,37 +1283,6 @@ export default function CRMPanel({ isDemo = false }: { isDemo?: boolean }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
-      {/* Sub-tabs. Contacts is who wrote in; Roster is who is being coached and
-          where they are in their training. Same hub, two questions. */}
-      <div
-        role="tablist"
-        aria-label="Clients sections"
-        style={{ display: 'flex', gap: '.25rem', padding: `0 ${padX}`, borderBottom: '1px solid var(--surface)', flexWrap: 'wrap', flexShrink: 0 }}
-      >
-        {SUB_TABS.map(t => {
-          const active = sub === t.key
-          return (
-            <button
-              key={t.key}
-              role="tab"
-              aria-selected={active}
-              onClick={() => setSub(t.key)}
-              style={{
-                background: 'none', border: 'none', cursor: 'pointer',
-                color: active ? 'var(--text)' : 'var(--text-3)',
-                fontSize: '.72rem', fontWeight: active ? 900 : 700,
-                letterSpacing: '.1em', textTransform: 'uppercase',
-                padding: '.9rem .4rem', marginRight: '1rem',
-                borderBottom: `2px solid ${active ? ACCENT : 'transparent'}`,
-                fontFamily: 'inherit',
-              }}
-            >
-              {t.label}
-            </button>
-          )
-        })}
-      </div>
-
       {/* Both parked rather than swapped (KeepAlive), so a note or a status
           change in progress on one survives a look at the other. The Keep
           wrapper takes the flex slot the fragment's children used to fill. */}

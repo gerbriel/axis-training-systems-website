@@ -50,7 +50,15 @@ const MODES: ReadonlyArray<{ id: Mode; label: string }> = [
   { id: 'newsletters', label: 'Newsletters' },
 ]
 
-export default function MessagingWorkspace({ isDemo = false }: { isDemo?: boolean }) {
+export default function MessagingWorkspace({ isDemo = false, mode: controlledMode, hideModes = false }: {
+  isDemo?: boolean
+  /**
+   * Set by a host that owns the tab row (the admin Messages hub) so the screen
+   * has one row of tabs, not two. Standalone, the workspace draws its own.
+   */
+  mode?: Mode
+  hideModes?: boolean
+}) {
   const { profile, isAdmin } = useAuth()
   const { can } = usePermissions()
   const isMobile = useMediaQuery(MOBILE_QUERY)
@@ -59,7 +67,8 @@ export default function MessagingWorkspace({ isDemo = false }: { isDemo?: boolea
   // one, and nothing stops a shell from rendering this twice.
   const instanceId = useId().replace(/:/g, '')
 
-  const [mode, setMode] = useState<Mode>('inbox')
+  const [ownMode, setMode] = useState<Mode>('inbox')
+  const mode: Mode = controlledMode ?? ownMode
 
   const [conversations, setConversations] = useState<ConversationSummary[]>([])
   const [listLoading, setListLoading] = useState(true)
@@ -284,6 +293,11 @@ export default function MessagingWorkspace({ isDemo = false }: { isDemo?: boolea
     setPane('list')
   }, [])
 
+  // The same rule when the host switches the tab for us.
+  useEffect(() => {
+    if (controlledMode !== undefined) setPane('list')
+  }, [controlledMode])
+
   /** A thread that was just created has to be in the list before it can be shown. */
   const openCreated = useCallback(
     async (conversationId: string) => {
@@ -341,7 +355,7 @@ export default function MessagingWorkspace({ isDemo = false }: { isDemo?: boolea
   const showThread = !isMobile || pane === 'thread'
   // On a phone the strip belongs to the list screen. Reading takes the whole
   // height, and Back is what comes out of it.
-  const showModes = !isMobile || pane === 'list'
+  const showModes = !hideModes && (!isMobile || pane === 'list')
 
   return (
     <div className="dash-pad" style={{ display: 'flex', flexDirection: 'column', minHeight: 0 }}>

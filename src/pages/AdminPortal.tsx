@@ -101,7 +101,7 @@ const LEGACY: Record<string, { tab: Tab; view?: string; hash?: string }> = {
   users:        { tab: 'settings', view: 'users', hash: 'team' },
   marketing:    { tab: 'insights' },
   analytics:    { tab: 'insights' },
-  newsletter:   { tab: 'messages', hash: 'newsletters' },
+  newsletter:   { tab: 'messages', hash: 'send' },
 }
 
 function migrateLegacyUrl(): void {
@@ -296,7 +296,7 @@ export default function AdminPortal() {
 
   // Changing entry drops the previous one's `?view=` and `#hash` in the SAME
   // history entry as the new tab: Content's "blog" view and Messages'
-  // "#newsletters" are that entry's business, and a fresh entry opens on its
+  // "#send" are that entry's business, and a fresh entry opens on its
   // own default. One push, so Back returns to exactly the screen that was left.
   const selectTab = (t: Tab) => {
     setTab(t, { strip: ['view'], clearHash: true })
