@@ -1,0 +1,56 @@
+{
+  "_note": "Hand-built from the LWKY collection page on 2026-12-05 (the storefront blocks automated clients). Same shape as Shopify's products.json so scripts/import-shopify-collection.mjs reads it. Images are hosted on the Axis site under public/store/lwky/.",
+  "products": [
+    {
+      "title": "Axis Training Tee",
+      "handle": "axis-training-tee",
+      "body_html": "<p>Gildan Softstyle, 4.5 oz 100% cotton. Made in collaboration with Ronnie of Axis Training Systems.</p>",
+      "product_type": "T-Shirt",
+      "variants": [
+        { "title": "XS", "price": "30.00" },
+        { "title": "S", "price": "30.00" },
+        { "title": "M", "price": "30.00" },
+        { "title": "L", "price": "30.00" },
+        { "title": "XL", "price": "30.00" },
+        { "title": "XXL", "price": "30.00" },
+        { "title": "XXXL", "price": "30.00" }
+      ],
+      "images": [{ "src": "https://axis-mu-rouge.vercel.app/store/lwky/axis-training-tee.jpg" }]
+    },
+    {
+      "title": "Axis Comp Tee",
+      "handle": "axis-comp-tee",
+      "body_html": "<p>Regular comp tee in 4.3 oz 60/40 combed ringspun cotton and polyester, with Axis on the chest and left sleeve and LWKY on the right. Size down for a tighter fit. Heat pressed.</p>",
+      "product_type": "T-Shirt",
+      "variants": [
+        { "title": "XS", "price": "30.00" },
+        { "title": "S", "price": "30.00" },
+        { "title": "M", "price": "30.00" },
+        { "title": "L", "price": "30.00" },
+        { "title": "XL", "price": "30.00" },
+        { "title": "XXL", "price": "30.00" },
+        { "title": "XXXL", "price": "30.00" }
+      ],
+      "images": [{ "src": "https://axis-mu-rouge.vercel.app/store/lwky/axis-comp-tee.jpg" }]
+    },
+    {
+      "title": "Axis Oversized Tee",
+      "handle": "axis-oversized-tee",
+      "body_html": "<p>American Apparel 9001 in 9 oz heavyweight cotton with an oversized fit, small logo on the chest and the full mark across the back. Size down for a regular fit. Heat pressed. From $35, priced by size on LWKY.</p>",
+      "product_type": "T-Shirt",
+      "variants": [
+        { "title": "XS", "price": "35.00" },
+        { "title": "S", "price": "35.00" },
+        { "title": "M", "price": "35.00" },
+        { "title": "L", "price": "35.00" },
+        { "title": "XL", "price": "35.00" },
+        { "title": "XXL", "price": "35.00" },
+        { "title": "XXXL", "price": "35.00" }
+      ],
+      "images": [
+        { "src": "https://axis-mu-rouge.vercel.app/store/lwky/axis-oversized-tee.jpg" },
+        { "src": "https://axis-mu-rouge.vercel.app/store/lwky/axis-oversized-tee-back.jpg" }
+      ]
+    }
+  ]
+}
